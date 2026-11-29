@@ -17,6 +17,7 @@ const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const qOff = new THREE.Quaternion();
 const tmpBox = new THREE.Vector3();
 const FOV_WIDEN_RATE = 6;
+const FOV_WIDEN_RISE = 2;
 const framingDir = new THREE.Vector3();
 const whisker = new THREE.Vector3();
 const whiskerQ = new THREE.Quaternion();
@@ -31,22 +32,29 @@ class Tween {
   private from: number;
   private to: number;
   private t = 0;
-  private readonly duration: number;
+  private duration: number;
+  private readonly baseDuration: number;
 
   constructor(value: number, duration: number) {
     this.value = this.from = this.to = value;
-    this.duration = duration;
+    this.duration = this.baseDuration = duration;
+  }
+
+  get settled(): boolean {
+    return this.value === this.to;
   }
 
   get target(): number {
     return this.to;
   }
 
-  set(target: number): void {
+  /** span：变化量超过它时按比例延长时长（峰值速度不超过 span / baseDuration 的那条曲线） */
+  set(target: number, span = Infinity): void {
     if (target === this.to) return;
     this.from = this.value;
     this.to = target;
     this.t = 0;
+    this.duration = this.baseDuration * Math.max(1, Math.abs(target - this.from) / span);
   }
 
   update(dt: number): number {
@@ -347,7 +355,21 @@ export class CameraFollowSystem {
       this.eyeSaved = null;
       this.startBlend(cfg.observeEyeBlendTime, undefined, true);
     }
-    this.fov.set(eye ? eye.fov : this.observing ? cfg.observeFov : cfg.fov + (running ? cfg.sprintFovBoost : 0));
+    const fovTarget = eye ? eye.fov : this.observing ? cfg.observeFov : cfg.fov + (running ? cfg.sprintFovBoost : 0);
+    // 楼梯井里临时放宽的视角并进补间起点，和观察变焦走同一条曲线、同样的峰值速度（不叠两段缓动、不过冲）
+    if (fovTarget !== this.fov.target) {
+      const releasing = !this.observing && !eye && this.fov.target === cfg.observeFov;
+      if (this.fovWiden > 0) {
+        this.fov.value += THREE.MathUtils.radToDeg(this.fovWiden * 2);
+        this.fovWiden = 0;
+      }
+      // 补间中途松开右键、当前视角已宽过常规视角时不先往里收：多出的部分交回放宽量，再按放宽目标缓动
+      if (releasing && this.fov.value > fovTarget) {
+        this.fovWiden = THREE.MathUtils.degToRad(this.fov.value - fovTarget) / 2;
+        this.fov.value = fovTarget;
+      }
+    }
+    this.fov.set(fovTarget, cfg.fov - cfg.observeFov);
     this.fov.update(dt);
     if (eye) {
       // 固定第一人称眼位：位置不随站位，鼠标转视线
@@ -429,7 +451,7 @@ export class CameraFollowSystem {
     }
     // 楼梯井里相机被挤近又高过头顶（或室内支点已被抬高）时，过肩偏移按距离收掉：0.5 m 处还偏 0.5 m 会把汐挤到画面左下角（平视贴墙的窄缝不收，偏移是在躲墙）
     if (this.initialized) {
-      const above = Math.max(THREE.MathUtils.smoothstep(this.live.position.y - head.y, 0.6, 1.0), this.indoor ? THREE.MathUtils.smoothstep(this.lift, 0.2, 0.4) : 0);
+      const above = Math.max(THREE.MathUtils.smoothstep(this.live.position.y - head.y, 0.6, 1.0), this.indoor ? THREE.MathUtils.smoothstep(this.lift, 0.05, 0.25) : 0);
       side *= 1 - above * (1 - THREE.MathUtils.smoothstep(this.currentDistance, 0.5, 1.6));
     }
     this.side = side;
@@ -544,12 +566,13 @@ export class CameraFollowSystem {
       // 贴得太近、整个人（脚底 → 头顶 1.65 m）竖着装不下下沿 65% + 上沿 80% 时，视角连续放宽（最多 +25°）
       const baseHalf = THREE.MathUtils.degToRad(this.fov.value) / 2;
       const span = below + headUp;
-      let widen = 0;
-      // 右键观察时保留它的变焦；放宽量缓动，进出观察 / 挤压都不跳
-      if (!this.observing && span > baseHalf * 1.45) {
-        widen = overhead * (Math.min(span / 1.45, baseHalf + THREE.MathUtils.degToRad(12.5)) - baseHalf);
+      // 右键观察时保留它的变焦；视角补间进行中不动放宽量，补间结束后再慢慢放宽（收窄快一些）
+      let widen = this.fovWiden;
+      if (this.fov.settled) {
+        widen = !this.observing && span > baseHalf * 1.45 ? overhead * (Math.min(span / 1.45, baseHalf + THREE.MathUtils.degToRad(12.5)) - baseHalf) : 0;
       }
-      this.fovWiden += (widen - this.fovWiden) * (1 - Math.exp(-FOV_WIDEN_RATE * dt));
+      const rate = widen > this.fovWiden ? FOV_WIDEN_RISE : FOV_WIDEN_RATE;
+      this.fovWiden += (widen - this.fovWiden) * (1 - Math.exp(-rate * dt));
       const halfFov = baseHalf + this.fovWiden;
       this.live.fov = THREE.MathUtils.radToDeg(halfFov * 2);
       const limit = halfFov * 0.65;
