@@ -357,9 +357,17 @@ export class CameraFollowSystem {
     }
     const fovTarget = eye ? eye.fov : this.observing ? cfg.observeFov : cfg.fov + (running ? cfg.sprintFovBoost : 0);
     // 楼梯井里临时放宽的视角并进补间起点，和观察变焦走同一条曲线、同样的峰值速度（不叠两段缓动、不过冲）
-    if (fovTarget !== this.fov.target && this.fovWiden > 0) {
-      this.fov.value += THREE.MathUtils.radToDeg(this.fovWiden * 2);
-      this.fovWiden = 0;
+    if (fovTarget !== this.fov.target) {
+      const releasing = !this.observing && !eye && this.fov.target === cfg.observeFov;
+      if (this.fovWiden > 0) {
+        this.fov.value += THREE.MathUtils.radToDeg(this.fovWiden * 2);
+        this.fovWiden = 0;
+      }
+      // 补间中途松开右键、当前视角已宽过常规视角时不先往里收：多出的部分交回放宽量，再按放宽目标缓动
+      if (releasing && this.fov.value > fovTarget) {
+        this.fovWiden = THREE.MathUtils.degToRad(this.fov.value - fovTarget) / 2;
+        this.fov.value = fovTarget;
+      }
     }
     this.fov.set(fovTarget, cfg.fov - cfg.observeFov);
     this.fov.update(dt);
