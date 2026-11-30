@@ -541,7 +541,7 @@ export class CameraFollowSystem {
         }
       }
       if (best !== 0) {
-        this.latchedYaw ??= this.yaw;
+        if (this.walkNoLook) this.latchedYaw ??= this.yaw;
         this.yaw += best * Math.min(1.8 * dt, 0.6);
       }
     }
