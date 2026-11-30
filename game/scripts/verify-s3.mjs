@@ -230,7 +230,8 @@ const beam = buildS3Beam(ph, frameRoot);
       follow.update(1 / 60);
       if (i === 0) for (let step = 0; step < 60; step++) follow.update(1 / 60);
       follow.forward(forward).setY(0).normalize();
-      assert.ok(-forward.x * Math.sin(yaw) - forward.z * Math.cos(yaw) > 1 - 1e-6, '可见方向必须和 W 的移动方向一致');
+      // 站定贴墙时相机会自己转向楼梯走向，W 跟着新的朝向走：比的是 moveYaw，不是设进去的 yaw
+      assert.ok(-forward.x * Math.sin(follow.moveYaw) - forward.z * Math.cos(follow.moveYaw) > 1 - 1e-6, '可见方向必须和 W 的移动方向一致');
       const alpha = nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade);
       ndc.copy(target.position).y += gameplay.camera.pivotHeight;
       ndc.project(camera);

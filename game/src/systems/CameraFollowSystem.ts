@@ -16,6 +16,10 @@ const fwd = new THREE.Vector3();
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const qOff = new THREE.Quaternion();
 const tmpBox = new THREE.Vector3();
+const WALK_WHISKERS = [0.9];
+const WALL_WHISKERS = [0.9, 1.4, 1.8, 2.2];
+const WALL_TURN_FRONT = 0.6;
+const WALL_TURN_FRONT_HEIGHTS = [0.5, 1.4];
 const FOV_WIDEN_RATE = 6;
 const FOV_WIDEN_RISE = 2;
 const framingDir = new THREE.Vector3();
@@ -25,6 +29,7 @@ const framingQ = new THREE.Quaternion();
 const left = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const lifted = new THREE.Vector3();
+const wallFront = new THREE.Vector3();
 
 /** 固定时长的缓入缓出补间（目标变化时从当前值重新开始） */
 class Tween {
@@ -133,6 +138,7 @@ export class CameraFollowSystem {
   heightCaps: CameraHeightCap[] = [];
   /** 本帧相机距离被限高压短 */
   heightCapped = false;
+  private wallTurn = 0;
 
   /** 楼梯井里为装下整个人临时加的竖直半视角（rad），缓动 */
   private fovWiden = 0;
@@ -210,6 +216,7 @@ export class CameraFollowSystem {
   /** 下一帧直接到位（瞬移、换场景后） */
   snap(): void {
     this.initialized = false;
+    this.wallTurn = 0;
   }
 
   /** 场景退出时调用：中断演出（交还输入上下文）、恢复观察灵敏度、取消订阅 */
@@ -526,21 +533,42 @@ export class CameraFollowSystem {
 
     this.live.position.copy(pivot).addScaledVector(back, this.currentDistance);
     // 窄楼梯 / 螺旋梯里横着看（相机被挤到 1 m 内）时看不到前路：左右各探 0.9 rad，往空间大的一侧慢慢转；只在走动且没动鼠标时转（不跟移动方向走，A/D 不会绕圈）
-    if (physics && this.walkNoLook && !this.heightCapped && this.modeName === 'explore' && !this.observing && this.currentDistance < 1) {
+    // 室内贴墙站定、相机被挤到 0.3 m 内时也转（不动鼠标 0.4 s 后）：背后没空间，转向楼梯走向才装得下汐
+    // 一旦开始转就认定一个方向（两侧空间一样大时不来回晃），并且转到 0.8 m 才停，不在 0.3 m 刚出头时停在半路
+    const squeezedIdle =
+      this.indoor && this.idle > 0.4 && this.currentDistance < (this.wallTurn !== 0 ? 0.8 : 0.3);
+    if (!squeezedIdle) this.wallTurn = 0;
+    if (physics && (this.walkNoLook || squeezedIdle) && !this.heightCapped && this.modeName === 'explore' && !this.observing && this.currentDistance < 1) {
       let best = 0;
       let bestD = this.currentDistance + 0.2;
-      for (const sgn of [-1, 1]) {
-        euler.set(this.pitch, this.yaw + sgn * 0.9, 0, 'YXZ');
-        whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
-        const d = physics.sphereCast(pivot, whisker, r, this.distance);
-        if (d > bestD) {
-          bestD = d;
-          best = sgn;
+      // 贴墙站定时空间可能在侧后方更远处（灯室下方那几级要转 ~2 rad），多探几个角度
+      for (const off of squeezedIdle ? WALL_WHISKERS : WALK_WHISKERS) {
+        for (const sgn of this.wallTurn !== 0 ? [this.wallTurn] : [-1, 1]) {
+          euler.set(this.pitch, this.yaw + sgn * off, 0, 'YXZ');
+          whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
+          const d = physics.sphereCast(pivot, whisker, r, this.distance);
+          if (d > bestD) {
+            bestD = d;
+            best = sgn;
+          }
         }
       }
       if (best !== 0) {
-        this.latchedYaw ??= this.yaw;
-        this.yaw += best * Math.min(1.8 * dt, 0.6);
+        if (this.walkNoLook) this.latchedYaw ??= this.yaw;
+        if (squeezedIdle) this.wallTurn = best;
+        const step = best * Math.min(1.8 * dt, 0.6);
+        let turn = true;
+        if (squeezedIdle) {
+          // W 会朝新的画面前方走：前方 0.6 m 内是墙（转过了楼梯走向）就停。墙从上到下都挡，
+          // 楼板 / 灯室地面只挡一段高度，所以膝盖和胸口两个高度里有一个通就算前方有路
+          whisker.set(-Math.sin(this.yaw + step), 0, -Math.cos(this.yaw + step));
+          turn = false;
+          for (const h of WALL_TURN_FRONT_HEIGHTS) {
+            wallFront.set(tp.x, tp.y + h, tp.z);
+            if (physics.sphereCast(wallFront, whisker, r, WALL_TURN_FRONT) >= WALL_TURN_FRONT - 1e-3) turn = true;
+          }
+        }
+        if (turn) this.yaw += step;
       }
     }
     this.live.fov = this.fov.value;
