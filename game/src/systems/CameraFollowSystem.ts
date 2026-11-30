@@ -526,11 +526,13 @@ export class CameraFollowSystem {
 
     this.live.position.copy(pivot).addScaledVector(back, this.currentDistance);
     // 窄楼梯 / 螺旋梯里横着看（相机被挤到 1 m 内）时看不到前路：左右各探 0.9 rad，往空间大的一侧慢慢转；只在走动且没动鼠标时转（不跟移动方向走，A/D 不会绕圈）
-    if (physics && this.walkNoLook && !this.heightCapped && this.modeName === 'explore' && !this.observing && this.currentDistance < 1) {
+    // 室内贴墙站定、相机被挤到 0.3 m 内时也转（不动鼠标 0.4 s 后）：背后没空间，转向楼梯走向才装得下汐
+    const squeezedIdle = this.indoor && this.idle > 0.4 && this.currentDistance < 0.3;
+    if (physics && (this.walkNoLook || squeezedIdle) && !this.heightCapped && this.modeName === 'explore' && !this.observing && this.currentDistance < 1) {
       let best = 0;
       let bestD = this.currentDistance + 0.2;
       for (const sgn of [-1, 1]) {
-        euler.set(this.pitch, this.yaw + sgn * 0.9, 0, 'YXZ');
+        euler.set(this.pitch, this.yaw + sgn * (squeezedIdle ? 1.4 : 0.9), 0, 'YXZ');
         whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
         const d = physics.sphereCast(pivot, whisker, r, this.distance);
         if (d > bestD) {
