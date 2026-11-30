@@ -8,6 +8,8 @@ const HALF_H = 1.05;
 const CENTER_Y = 0.9;
 /** 只挖比汐近这么多（m）的片元，汐脚边的地面不挖；相机被推得很近时按焦点深度的 30% 缩小（窄楼梯里贴着相机的台阶底面也挖开） */
 const DEPTH_MARGIN = 0.45;
+/** 比汐近、离镜头 0.8 m 内的美术几何整片挖掉，1.4 m 外不挖（中间渐隐） */
+const NEAR_RANGE = new THREE.Vector2(0.8, 1.4);
 /** 只挖高于汐脚底这么多（m）的片元：前方的地面、台阶面保留，挡住身体的岩石 / 墙 / 台阶侧板挖开 */
 const FEET_CLEARANCE = 0.3;
 
@@ -85,7 +87,8 @@ export class OcclusionCutaway {
       shader.uniforms.cutFocus = { value: this.focus };
       shader.uniforms.cutUp = { value: this.up };
       shader.uniforms.cutParams = { value: this.params };
-      shader.fragmentShader = 'uniform vec3 cutFocus;\nuniform vec3 cutUp;\nuniform vec4 cutParams;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+      shader.uniforms.cutNearRange = { value: NEAR_RANGE };
+      shader.fragmentShader = 'uniform vec3 cutFocus;\nuniform vec3 cutUp;\nuniform vec4 cutParams;\nuniform vec2 cutNearRange;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
         #include <clipping_planes_fragment>
         if (cutFocus.z > 0.3 && vViewPosition.z < cutFocus.z - min(cutParams.z, cutFocus.z * 0.3)) {
           vec3 cutP = -vViewPosition;
@@ -96,6 +99,8 @@ export class OcclusionCutaway {
             float cutRim = smoothstep(0.75, 1.05, length(cutO));
             float cutGrain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (cutRim < cutGrain) discard;
+            // 贴着镜头的美术墙整面挡住画面，右键变焦也挖不开：不管窗口，整片渐隐挖掉（脚底以下的路面不挖）
+            if (1.0 - smoothstep(cutNearRange.x, cutNearRange.y, vViewPosition.z) > cutGrain) discard;
           }
         }
       `);

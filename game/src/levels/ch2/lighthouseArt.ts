@@ -180,7 +180,8 @@ class TowerCutaway {
       this.focus.z = 0;
       return;
     }
-    if (player.y < 31.7) this.window.set(1.2, 1.25);
+    // 窗口要够大，转弯处下一段楼梯也在洞里（1.2 × 1.25 时塔壳占满画面、看不到下一个弯）
+    if (player.y < 31.7) this.window.set(2.1, 2.3);
     else this.window.set(0.53, 1.02);
     this.focus.copy(player).y += 0.84;
     this.focus.applyMatrix4(camera.matrixWorldInverse).z *= -1;
