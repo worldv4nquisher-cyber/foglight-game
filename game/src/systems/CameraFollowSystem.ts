@@ -18,8 +18,8 @@ const qOff = new THREE.Quaternion();
 const tmpBox = new THREE.Vector3();
 const WALK_WHISKERS = [0.9];
 const WALL_WHISKERS = [0.9, 1.4, 1.8, 2.2];
-const WALL_TURN_MAX = 2;
 const WALL_TURN_FRONT = 0.6;
+const WALL_TURN_FRONT_HEIGHTS = [0.5, 1.4];
 const FOV_WIDEN_RATE = 6;
 const FOV_WIDEN_RISE = 2;
 const framingDir = new THREE.Vector3();
@@ -139,7 +139,6 @@ export class CameraFollowSystem {
   /** 本帧相机距离被限高压短 */
   heightCapped = false;
   private wallTurn = 0;
-  private wallTurnFrom = 0;
 
   /** 楼梯井里为装下整个人临时加的竖直半视角（rad），缓动 */
   private fovWiden = 0;
@@ -539,7 +538,6 @@ export class CameraFollowSystem {
     const squeezedIdle =
       this.indoor && this.idle > 0.4 && this.currentDistance < (this.wallTurn !== 0 ? 0.8 : 0.3);
     if (!squeezedIdle) this.wallTurn = 0;
-    // 最多转 2 rad（转过楼梯切向就停），否则一直找不到 0.8 m 时会转回墙那边，W 也跟着朝墙
     if (physics && (this.walkNoLook || squeezedIdle) && !this.heightCapped && this.modeName === 'explore' && !this.observing && this.currentDistance < 1) {
       let best = 0;
       let bestD = this.currentDistance + 0.2;
@@ -557,17 +555,18 @@ export class CameraFollowSystem {
       }
       if (best !== 0) {
         if (this.walkNoLook) this.latchedYaw ??= this.yaw;
-        if (squeezedIdle && this.wallTurn === 0) {
-          this.wallTurn = best;
-          this.wallTurnFrom = this.yaw;
-        }
+        if (squeezedIdle) this.wallTurn = best;
         const step = best * Math.min(1.8 * dt, 0.6);
-        let turn = !squeezedIdle || Math.abs(this.yaw + step - this.wallTurnFrom) <= WALL_TURN_MAX;
-        if (turn && squeezedIdle) {
-          // W 会朝新的画面前方走：汐胸口高度前方 0.6 m 内是墙（转过了楼梯走向）就停
+        let turn = true;
+        if (squeezedIdle) {
+          // W 会朝新的画面前方走：前方 0.6 m 内是墙（转过了楼梯走向）就停。墙从上到下都挡，
+          // 楼板 / 灯室地面只挡一段高度，所以膝盖和胸口两个高度里有一个通就算前方有路
           whisker.set(-Math.sin(this.yaw + step), 0, -Math.cos(this.yaw + step));
-          wallFront.set(tp.x, tp.y + 0.9, tp.z);
-          turn = physics.sphereCast(wallFront, whisker, r, WALL_TURN_FRONT) >= WALL_TURN_FRONT - 1e-3;
+          turn = false;
+          for (const h of WALL_TURN_FRONT_HEIGHTS) {
+            wallFront.set(tp.x, tp.y + h, tp.z);
+            if (physics.sphereCast(wallFront, whisker, r, WALL_TURN_FRONT) >= WALL_TURN_FRONT - 1e-3) turn = true;
+          }
         }
         if (turn) this.yaw += step;
       }
