@@ -135,6 +135,7 @@ export class CameraFollowSystem {
   heightCaps: CameraHeightCap[] = [];
   /** 本帧相机距离被限高压短 */
   heightCapped = false;
+  private wallTurn = 0;
 
   /** 楼梯井里为装下整个人临时加的竖直半视角（rad），缓动 */
   private fovWiden = 0;
@@ -529,13 +530,16 @@ export class CameraFollowSystem {
     this.live.position.copy(pivot).addScaledVector(back, this.currentDistance);
     // 窄楼梯 / 螺旋梯里横着看（相机被挤到 1 m 内）时看不到前路：左右各探 0.9 rad，往空间大的一侧慢慢转；只在走动且没动鼠标时转（不跟移动方向走，A/D 不会绕圈）
     // 室内贴墙站定、相机被挤到 0.3 m 内时也转（不动鼠标 0.4 s 后）：背后没空间，转向楼梯走向才装得下汐
-    const squeezedIdle = this.indoor && this.idle > 0.4 && this.currentDistance < 0.3;
+    // 一旦开始转就认定一个方向（两侧空间一样大时不来回晃），并且转到 0.8 m 才停，不在 0.3 m 刚出头时停在半路
+    const squeezedIdle =
+      this.indoor && this.idle > 0.4 && this.currentDistance < (this.wallTurn !== 0 ? 0.8 : 0.3);
+    if (!squeezedIdle) this.wallTurn = 0;
     if (physics && (this.walkNoLook || squeezedIdle) && !this.heightCapped && this.modeName === 'explore' && !this.observing && this.currentDistance < 1) {
       let best = 0;
       let bestD = this.currentDistance + 0.2;
       // 贴墙站定时空间可能在侧后方更远处（灯室下方那几级要转 ~2 rad），多探几个角度
       for (const off of squeezedIdle ? WALL_WHISKERS : WALK_WHISKERS) {
-        for (const sgn of [-1, 1]) {
+        for (const sgn of this.wallTurn !== 0 ? [this.wallTurn] : [-1, 1]) {
           euler.set(this.pitch, this.yaw + sgn * off, 0, 'YXZ');
           whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
           const d = physics.sphereCast(pivot, whisker, r, this.distance);
@@ -547,6 +551,7 @@ export class CameraFollowSystem {
       }
       if (best !== 0) {
         if (this.walkNoLook) this.latchedYaw ??= this.yaw;
+        if (squeezedIdle) this.wallTurn = best;
         this.yaw += best * Math.min(1.8 * dt, 0.6);
       }
     }
