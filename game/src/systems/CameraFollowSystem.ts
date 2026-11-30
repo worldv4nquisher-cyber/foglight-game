@@ -16,6 +16,8 @@ const fwd = new THREE.Vector3();
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const qOff = new THREE.Quaternion();
 const tmpBox = new THREE.Vector3();
+const WALK_WHISKERS = [0.9];
+const WALL_WHISKERS = [0.9, 1.4, 1.8, 2.2];
 const FOV_WIDEN_RATE = 6;
 const FOV_WIDEN_RISE = 2;
 const framingDir = new THREE.Vector3();
@@ -531,13 +533,16 @@ export class CameraFollowSystem {
     if (physics && (this.walkNoLook || squeezedIdle) && !this.heightCapped && this.modeName === 'explore' && !this.observing && this.currentDistance < 1) {
       let best = 0;
       let bestD = this.currentDistance + 0.2;
-      for (const sgn of [-1, 1]) {
-        euler.set(this.pitch, this.yaw + sgn * (squeezedIdle ? 1.4 : 0.9), 0, 'YXZ');
-        whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
-        const d = physics.sphereCast(pivot, whisker, r, this.distance);
-        if (d > bestD) {
-          bestD = d;
-          best = sgn;
+      // 贴墙站定时空间可能在侧后方更远处（灯室下方那几级要转 ~2 rad），多探几个角度
+      for (const off of squeezedIdle ? WALL_WHISKERS : WALK_WHISKERS) {
+        for (const sgn of [-1, 1]) {
+          euler.set(this.pitch, this.yaw + sgn * off, 0, 'YXZ');
+          whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
+          const d = physics.sphereCast(pivot, whisker, r, this.distance);
+          if (d > bestD) {
+            bestD = d;
+            best = sgn;
+          }
         }
       }
       if (best !== 0) {
