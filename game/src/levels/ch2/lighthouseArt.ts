@@ -166,7 +166,11 @@ class TowerCutaway {
         shader.fragmentShader = 'uniform vec3 towerFocus;\nuniform vec2 towerWindow;\nuniform vec3 towerUp;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
           #include <clipping_planes_fragment>
           // 汐脚底 0.3 m 以下的楼梯 / 坡道不挖：她走的那段和下面的路始终看得见
-          if (towerFocus.z > 0.15 && vViewPosition.z < towerFocus.z + 0.04 && dot(-vViewPosition - vec3(towerFocus.xy, -towerFocus.z), towerUp) > -0.54) {
+          // 坡道 / 平台这类朝上的面：和汐差不多远（DEPTH 0.45 内）的那段是她前面要走的路，不挡她，不挖；
+          // 竖着的塔壳照旧挖到她跟前
+          vec3 towerN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+          float towerNear = abs(dot(towerN, towerUp)) > 0.7 ? towerFocus.z - min(0.45, towerFocus.z * 0.3) : towerFocus.z + 0.04;
+          if (towerFocus.z > 0.15 && vViewPosition.z < towerNear && dot(-vViewPosition - vec3(towerFocus.xy, -towerFocus.z), towerUp) > -0.54) {
             float t = max(vViewPosition.z / towerFocus.z, 0.01);
             vec2 offset = (-vViewPosition.xy / t - towerFocus.xy) / towerWindow;
             float rim = smoothstep(0.8, 1.08, length(offset));
