@@ -150,6 +150,7 @@ function lamp(color: number, radius: number): THREE.Mesh<THREE.SphereGeometry, T
 class TowerCutaway {
   private readonly focus = new THREE.Vector3();
   private readonly window = new THREE.Vector2();
+  private readonly up = new THREE.Vector3();
 
   attach(root: THREE.Object3D, doubleSided = false): void {
     const materials = new Set<THREE.MeshStandardMaterial>();
@@ -161,9 +162,11 @@ class TowerCutaway {
       material.onBeforeCompile = (shader) => {
         shader.uniforms.towerFocus = { value: this.focus };
         shader.uniforms.towerWindow = { value: this.window };
-        shader.fragmentShader = 'uniform vec3 towerFocus;\nuniform vec2 towerWindow;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+        shader.uniforms.towerUp = { value: this.up };
+        shader.fragmentShader = 'uniform vec3 towerFocus;\nuniform vec2 towerWindow;\nuniform vec3 towerUp;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
           #include <clipping_planes_fragment>
-          if (towerFocus.z > 0.15 && vViewPosition.z < towerFocus.z + 0.04) {
+          // 汐脚底 0.3 m 以下的楼梯 / 坡道不挖：她走的那段和下面的路始终看得见
+          if (towerFocus.z > 0.15 && vViewPosition.z < towerFocus.z + 0.04 && dot(-vViewPosition - vec3(towerFocus.xy, -towerFocus.z), towerUp) > -0.54) {
             float t = max(vViewPosition.z / towerFocus.z, 0.01);
             vec2 offset = (-vViewPosition.xy / t - towerFocus.xy) / towerWindow;
             float rim = smoothstep(0.8, 1.08, length(offset));
@@ -180,10 +183,12 @@ class TowerCutaway {
       this.focus.z = 0;
       return;
     }
-    if (player.y < 31.7) this.window.set(1.2, 1.25);
+    // 窗口要够大，转弯处下一段楼梯也在洞里（1.2 × 1.25 时塔壳占满画面、看不到下一个弯）
+    if (player.y < 31.7) this.window.set(2.1, 2.3);
     else this.window.set(0.53, 1.02);
     this.focus.copy(player).y += 0.84;
     this.focus.applyMatrix4(camera.matrixWorldInverse).z *= -1;
+    this.up.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
   }
 }
 
