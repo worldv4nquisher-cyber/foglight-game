@@ -71,7 +71,10 @@ export class S1Scene extends LevelScene {
     this.greybox = buildS1Greybox(this.mats);
     this.scene.add(this.greybox.root);
     for (const m of this.greybox.colliders) this.tideColliders.push(this.physics.addMesh(m));
-    for (const m of this.greybox.walls) this.tideColliders.push(this.physics.addMesh(m, { kind: 'wall', blocksCamera: m.userData.blocksCamera === true }));
+    for (const m of this.greybox.walls) this.tideColliders.push(this.physics.addMesh(m, { kind: 'wall', blocksCamera: m.userData.cameraOnly === true, cameraOnly: m.userData.cameraOnly === true }));
+    // 石仓前墙根：相机挡块把镜头挤到 1 m 上下时，像室内一样下补俯角 / 放宽视角，汐的靴子留在画面里
+    const ss = THREE.MathUtils.smoothstep;
+    this.cameraFollow.closeFramingWeight = (p) => (1 - ss(p.x, -17.9, -17.4)) * ss(p.z, -10.6, -10.1) * (1 - ss(p.z, -2.9, -2.4));
 
     // 美术
     this.art = buildS1Art(this.game.assets);
