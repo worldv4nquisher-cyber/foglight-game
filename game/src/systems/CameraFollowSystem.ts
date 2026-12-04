@@ -608,9 +608,10 @@ export class CameraFollowSystem {
       this.fovWiden += (widen - this.fovWiden) * (1 - Math.exp(-rate * dt));
       const halfFov = baseHalf + this.fovWiden;
       this.live.fov = THREE.MathUtils.radToDeg(halfFov * 2);
-      const limit = halfFov * 0.65;
+      // 墙根的室外镜头再往下多留一点（头顶可以到上沿 90%）：脚踩在 65% 处时靴尖会压到底部操作栏
+      const limit = halfFov * (0.65 - 0.1 * closeFraming);
       // 还装不下时以头顶为准：下补不能把头顶推出上沿 80%
-      const tilt = overhead * Math.min(below - limit, Math.max(0, halfFov * 0.8 - headUp));
+      const tilt = overhead * Math.min(below - limit, Math.max(0, halfFov * (0.8 + 0.1 * closeFraming) - headUp));
       if (tilt > 0) {
         euler.x -= tilt;
         this.live.quaternion.setFromEuler(euler);
