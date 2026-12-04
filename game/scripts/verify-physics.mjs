@@ -22,6 +22,8 @@ import { LANTERN, MirrorRelay, RECEIVER, RELAY } from '@/levels/ch2/mirrorRelay'
 import { MirrorAlleyArt } from '@/levels/ch2/mirrorAlleyArt';
 import { LighthouseArt } from '@/levels/ch2/lighthouseArt';
 import { CableCar, PRISM_CONTROL, PRISM_DETENTS, PrismSplitter, WINCH } from '@/levels/ch2/lighthousePuzzles';
+import { buildChapelIsland } from '@/levels/ch3/chapel';
+import { BRIDGE_FROM, BRIDGE_TO, STAGES as CH3_STAGES, TOWER_CENTER } from '@/levels/ch3/layout';
 
 const DT = 1 / 60;
 const results = [];
@@ -1325,6 +1327,78 @@ for (const [name, start, edgeX] of [
       assert.ok(body.onGround, '应站在护栏内侧');
       walk(env, new THREE.Vector3(1, 0, 0), 1.6, 3);
       assert.ok(body.onGround && Math.abs(body.position.x - (edgeX - body.radius)) < 0.06,
+        `穿过护栏：${body.position.toArray().map((n) => n.toFixed(2))}`);
+    } finally {
+      physics.clear();
+      world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    }
+  });
+}
+
+test('沉钟屿白盒：沉廊、值班室、三钟、断桥口与钟楼灯塔全程可步行抵达', () => {
+  const physics = new PhysicsSystem();
+  const world = buildChapelIsland(physics);
+  const body = new CharacterBody();
+  physics.addBody(body);
+  const cx = TOWER_CENTER.x, cz = TOWER_CENTER.z;
+  const routes = {
+    s1Nave: [
+      CH3_STAGES.s1.spawn, [9.5, 2.0, -0.3], [4.0, 0.35, -0.3], [3.6, 0.35, -10.5],
+      [-3.8, 0.35, -10.5], [-8.8, 0.35, -10.5], [-3.8, 0.35, -22.5], [0, 0.35, -23.0],
+      [0, 2.0, -28.0], [0, 6.5, -38.0], CH3_STAGES.s1.exit,
+    ],
+    s2Terrace: [
+      CH3_STAGES.s2.spawn, [-9.5, 11.0, -52.5], [-12.0, 11.0, -52.5], [-9.5, 11.0, -52.5],
+      [12.0, 11.0, -52.5], [12.0, 11.0, -61.5], [12.0, 6.0, -71.0],
+      [12.0, 11.0, -61.5], [0, 11.0, -60.5], BRIDGE_FROM,
+    ],
+    s3Tower: [
+      BRIDGE_TO, [cx, 11.0, cz + 6.0], [cx, 11.0, cz + 4.3], [cx + 4.3, 11.0, cz + 4.3],
+      [cx + 4.3, 15.0, cz - 4.4], [cx - 4.3, 15.0, cz - 4.4],
+      [cx - 4.3, 19.0, cz + 4.4], [cx + 4.3, 19.0, cz + 4.4],
+      [cx + 4.3, 23.0, cz - 4.4], [cx - 4.3, 23.0, cz - 4.4],
+      [cx - 4.3, 27.0, cz + 4.4], [cx + 4.3, 27.0, cz + 4.4],
+      [cx + 4.3, 31.0, cz - 4.6], [cx - 5.2, 31.0, cz - 4.6], [cx - 5.2, 31.0, cz + 4.6],
+    ],
+  };
+  try {
+    for (const [name, [start, ...targets]] of Object.entries(routes)) {
+      place({ physics, body }, new THREE.Vector3(...start).add(new THREE.Vector3(0, 0.1, 0)));
+      for (const [x, y, z] of targets) {
+        let distance = Infinity;
+        for (let i = 0; i < 1800 && body.position.y >= -0.2; i++) {
+          const dx = x - body.position.x, dz = z - body.position.z;
+          distance = Math.hypot(dx, dz);
+          if (distance < 0.15) break;
+          body.velocity.x = 1.6 * dx / distance;
+          body.velocity.z = 1.6 * dz / distance;
+          physics.step(DT);
+        }
+        assert.ok(distance < 0.25 && Math.abs(y - body.position.y) < 0.45 && body.onGround,
+          `${name}: (${x}, ${y}, ${z}) ← ${body.position.toArray().map((n) => n.toFixed(2))}`);
+      }
+    }
+  } finally {
+    physics.clear();
+    world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
+});
+
+for (const [name, start, dir, edge, axis] of [
+  ['听钟坪东崖', [15.5, 11.1, -55.0], [1, 0, 0], 17.8, 'x'],
+  ['灯塔顶层外廊', [TOWER_CENTER.x + 4.5, 31.1, TOWER_CENTER.z + 4.6], [1, 0, 0], TOWER_CENTER.x + 6.8, 'x'],
+]) {
+  test(`沉钟屿白盒：${name}护栏阻止角色坠落`, () => {
+    const physics = new PhysicsSystem();
+    const world = buildChapelIsland(physics);
+    const body = new CharacterBody();
+    physics.addBody(body);
+    const env = { physics, body };
+    try {
+      place(env, new THREE.Vector3(...start));
+      assert.ok(body.onGround, '应站在护栏内侧');
+      walk(env, new THREE.Vector3(...dir), 1.6, 3);
+      assert.ok(body.onGround && Math.abs(body.position[axis] - (edge - body.radius)) < 0.08,
         `穿过护栏：${body.position.toArray().map((n) => n.toFixed(2))}`);
     } finally {
       physics.clear();
