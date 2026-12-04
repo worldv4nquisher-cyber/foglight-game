@@ -143,8 +143,9 @@ function buildS1SunkenNave(w: Whitebox): void {
     if (z === -12) continue;
     w.box(g, [10.0, 7.4, z], [5.0, 0.25, 4.6], STONE_DARK);
   }
-  // East cloister south & lagoon-side railings (leaving stair opening z = +2..-2.5 and north join z = -24..-28)
+  // East cloister south, north-end & lagoon-side railings (leaving stair opening z = +2..-2.5 and north join z = -24..-28)
   w.rail(g, [7.5, 2.0, 11.0], [12.2, 2.0, 11.0], BEAM);
+  w.rail(g, [9.9, 2.0, -28.2], [12.4, 2.0, -28.2], BEAM);
   w.rail(g, [7.5, 2.0, 11.0], [7.5, 2.0, 2.2], BEAM);
   w.rail(g, [7.5, 2.0, -2.8], [7.5, 2.0, -24.0], BEAM);
 
@@ -451,11 +452,14 @@ function buildS3BellTowerLighthouse(w: Whitebox): void {
   w.floor(g, [cx + 5.15, Y3, cz - 5.25], 3.7, 3.5, WALK);
   w.floor(g, [cx + 5.15, Y3, cz + 5.25], 3.7, 3.5, WALK);
   w.floor(g, [cx + 6.15, Y3, cz], 1.7, 7.0, WALK);
-  // Outer gallery safety railings (14m x 14m perimeter)
+  // Outer gallery safety railings (14m x 14m perimeter) + stairwell guardrails (leaving north exit open)
   w.rail(g, [cx - 6.8, Y3, cz - 6.8], [cx + 6.8, Y3, cz - 6.8], IRON);
   w.rail(g, [cx - 6.8, Y3, cz + 6.8], [cx + 6.8, Y3, cz + 6.8], IRON);
   w.rail(g, [cx - 6.8, Y3, cz - 6.8], [cx - 6.8, Y3, cz + 6.8], IRON);
   w.rail(g, [cx + 6.8, Y3, cz - 6.8], [cx + 6.8, Y3, cz + 6.8], IRON);
+  w.rail(g, [cx + 3.3, Y3, cz - 3.5], [cx + 3.3, Y3, cz + 3.5], IRON);
+  w.rail(g, [cx + 3.3, Y3, cz + 3.5], [cx + 5.3, Y3, cz + 3.5], IRON);
+  w.rail(g, [cx + 5.3, Y3, cz - 3.5], [cx + 5.3, Y3, cz + 3.5], IRON);
 
   // Octagonal Copper-Frame Lantern Room + Fresnel Lens & Ignition Lever placeholder
   const lanternBase = new THREE.CylinderGeometry(2.8, 3.0, 1.2, 8);

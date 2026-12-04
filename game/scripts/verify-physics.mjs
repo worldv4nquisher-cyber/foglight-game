@@ -1387,6 +1387,8 @@ test('沉钟屿白盒：沉廊、值班室、三钟、断桥口与钟楼灯塔�
 for (const [name, start, dir, edge, axis] of [
   ['听钟坪东崖', [15.5, 11.1, -55.0], [1, 0, 0], 17.8, 'x'],
   ['灯塔顶层外廊', [TOWER_CENTER.x + 4.5, 31.1, TOWER_CENTER.z + 4.6], [1, 0, 0], TOWER_CENTER.x + 6.8, 'x'],
+  ['灯塔顶层楼梯井', [TOWER_CENTER.x + 2.4, 31.1, TOWER_CENTER.z], [1, 0, 0], TOWER_CENTER.x + 3.3, 'x'],
+  ['东回廊北端', [11.2, 2.1, -26.0], [0, 0, -1], -28.2, 'z'],
 ]) {
   test(`沉钟屿白盒：${name}护栏阻止角色坠落`, () => {
     const physics = new PhysicsSystem();
@@ -1398,7 +1400,8 @@ for (const [name, start, dir, edge, axis] of [
       place(env, new THREE.Vector3(...start));
       assert.ok(body.onGround, '应站在护栏内侧');
       walk(env, new THREE.Vector3(...dir), 1.6, 3);
-      assert.ok(body.onGround && Math.abs(body.position[axis] - (edge - body.radius)) < 0.08,
+      const sign = dir[0] !== 0 ? Math.sign(dir[0]) : Math.sign(dir[2]);
+      assert.ok(body.onGround && Math.abs(body.position[axis] - (edge - sign * body.radius)) < 0.08,
         `穿过护栏：${body.position.toArray().map((n) => n.toFixed(2))}`);
     } finally {
       physics.clear();
