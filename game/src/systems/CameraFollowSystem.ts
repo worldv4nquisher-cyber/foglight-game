@@ -582,9 +582,9 @@ export class CameraFollowSystem {
     // 补量 = 脚底低出竖直半视角 65% 的部分（靴子留在画面里、躲开底部操作栏），从 0 连续增长，不跳变；贴墙仰视不管
     // 室内被挤到 1.2 m 内（灯室下方天花板压着、相机抬不起来）、或场景标出的室外墙根被挤到 1.7 m 内时也补；三个条件都按权重渐入渐出，跨阈值不跳
     const closeFraming = (this.closeFramingWeight?.(tp) ?? 0) * (1 - THREE.MathUtils.smoothstep(this.currentDistance, 1.3, 1.7));
-    // 抬头过水平时按俯仰角渐出（-0.15 → 0.05 rad），不在 pitch = 0 处一下子跳回去
+    // 抬头过水平后按俯仰角渐出（0 → 0.1 rad），不在 pitch = 0 处一下子跳回去；水平及以下照旧全补
     const overhead =
-      (1 - THREE.MathUtils.smoothstep(this.pitch, -0.15, 0.05)) *
+      (1 - THREE.MathUtils.smoothstep(this.pitch, 0, 0.1)) *
       Math.max(
         THREE.MathUtils.smoothstep(this.live.position.y - head.y, 0.1, 0.3),
         this.indoor ? 1 - THREE.MathUtils.smoothstep(this.currentDistance, 0.9, 1.2) : 0,
