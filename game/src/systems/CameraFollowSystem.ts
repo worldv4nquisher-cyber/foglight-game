@@ -579,15 +579,18 @@ export class CameraFollowSystem {
 
     if (framing > 0) this.frameTarget(head.y, framing);
     // 放在 frameTarget 之后（它按 this.pitch 重写朝向）。窄楼梯井里相机被拉近、枢轴又抬高时，汐可能落到画面下沿外：只往下补俯角（不动 yaw，W 仍是画面正前方），
-    // 补量 = 脚底低出竖直半视角 65% 的部分（靴子留在画面里、躲开底部操作栏），从 0 连续增长，不跳变；贴墙仰视（pitch > 0）不管
+    // 补量 = 脚底低出竖直半视角 65% 的部分（靴子留在画面里、躲开底部操作栏），从 0 连续增长，不跳变；贴墙仰视不管
     // 室内被挤到 1.2 m 内（灯室下方天花板压着、相机抬不起来）、或场景标出的室外墙根被挤到 1.7 m 内时也补；三个条件都按权重渐入渐出，跨阈值不跳
     const closeFraming = (this.closeFramingWeight?.(tp) ?? 0) * (1 - THREE.MathUtils.smoothstep(this.currentDistance, 1.3, 1.7));
-    const overhead = Math.max(
-      THREE.MathUtils.smoothstep(this.live.position.y - head.y, 0.1, 0.3),
-      this.indoor ? 1 - THREE.MathUtils.smoothstep(this.currentDistance, 0.9, 1.2) : 0,
-      closeFraming,
-    );
-    if (this.modeName === 'explore' && this.pitch <= 0 && overhead > 0) {
+    // 抬头过水平时按俯仰角渐出（-0.15 → 0.05 rad），不在 pitch = 0 处一下子跳回去
+    const overhead =
+      (1 - THREE.MathUtils.smoothstep(this.pitch, -0.15, 0.05)) *
+      Math.max(
+        THREE.MathUtils.smoothstep(this.live.position.y - head.y, 0.1, 0.3),
+        this.indoor ? 1 - THREE.MathUtils.smoothstep(this.currentDistance, 0.9, 1.2) : 0,
+        closeFraming,
+      );
+    if (this.modeName === 'explore' && overhead > 0) {
       // 相机空间里的竖直角（含过肩偏移，绕本地 X 转 = 改 euler.x）
       framingDir.set(tp.x, this.pivotY, tp.z).sub(this.live.position);
       framingDir.applyQuaternion(framingQ.copy(this.live.quaternion).invert());
