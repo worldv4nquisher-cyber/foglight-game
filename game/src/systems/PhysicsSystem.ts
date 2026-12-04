@@ -28,6 +28,8 @@ export type ColliderKind = 'collider' | 'wall';
 export interface ColliderOptions {
   kind?: ColliderKind;
   blocksCamera?: boolean;
+  /** 只挡相机、不挡角色（美术墙前给相机用的挡块）；默认 blocksCamera = true */
+  cameraOnly?: boolean;
   /** 会移动 / 旋转的碰撞体（每个物理步读取 source.matrixWorld） */
   dynamic?: boolean;
   name?: string;
@@ -43,6 +45,7 @@ export class Collider {
   readonly name: string;
   readonly kind: ColliderKind;
   readonly blocksCamera: boolean;
+  readonly cameraOnly: boolean;
   readonly dynamic: boolean;
   enabled = true;
   readonly bvh: MeshBVH;
@@ -62,7 +65,8 @@ export class Collider {
 
   constructor(geometry: THREE.BufferGeometry, source: THREE.Object3D | null, opts: ColliderOptions = {}) {
     this.kind = opts.kind ?? 'collider';
-    this.blocksCamera = opts.blocksCamera ?? this.kind === 'collider';
+    this.cameraOnly = opts.cameraOnly ?? false;
+    this.blocksCamera = opts.blocksCamera ?? (this.cameraOnly || this.kind === 'collider');
     this.dynamic = opts.dynamic ?? false;
     this.name = opts.name ?? source?.name ?? 'collider';
     this.source = source;
@@ -480,7 +484,7 @@ export class PhysicsSystem {
       capBox.min.set(p.x - r, p.y + bottom, p.z - r);
       capBox.max.set(p.x + r, p.y + b.height, p.z + r);
       for (const c of this.colliders) {
-        if (!c.enabled || !c.bounds.intersectsBox(capBox)) continue;
+        if (!c.enabled || c.cameraOnly || !c.bounds.intersectsBox(capBox)) continue;
         segW.start.set(p.x, p.y + bottom + r, p.z);
         segW.end.set(p.x, p.y + b.height - r, p.z);
         segL.copy(segW).applyMatrix4(c.inverse);
@@ -548,7 +552,7 @@ export class PhysicsSystem {
       rayBox.min.set(ox - 1e-3, top - total, oz - 1e-3);
       rayBox.max.set(ox + 1e-3, top, oz + 1e-3);
       for (const c of this.colliders) {
-        if (!c.enabled || c.kind === 'wall' || !c.bounds.intersectsBox(rayBox)) continue;
+        if (!c.enabled || c.kind === 'wall' || c.cameraOnly || !c.bounds.intersectsBox(rayBox)) continue;
         tmpA.set(ox, top, oz).applyMatrix4(c.inverse);
         tmpB.set(0, -1, 0).transformDirection(c.inverse);
         ray.set(tmpA, tmpB);

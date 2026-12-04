@@ -172,6 +172,8 @@ export class CameraFollowSystem {
   /** 观察时的固定眼位提供者（场景设置；返回 null = 普通第三人称观察） */
   observeEye: (() => ObserveEye | null) | null = null;
   targetFramingWeight: ((position: THREE.Vector3) => number) | null = null;
+  /** 室外贴着墙、相机被挤到 1.7 m 内时也按室内那样下补俯角 / 放宽视角的权重（场景按汐的位置给，0–1） */
+  closeFramingWeight: ((position: THREE.Vector3) => number) | null = null;
   /** 正在用固定眼位（角色模型此时应隐藏） */
   eyeActive = false;
   private eyeSaved: { yaw: number; pitch: number } | null = null;
@@ -578,10 +580,11 @@ export class CameraFollowSystem {
     if (framing > 0) this.frameTarget(head.y, framing);
     // 放在 frameTarget 之后（它按 this.pitch 重写朝向）。窄楼梯井里相机被拉近、枢轴又抬高时，汐可能落到画面下沿外：只往下补俯角（不动 yaw，W 仍是画面正前方），
     // 补量 = 脚底低出竖直半视角 65% 的部分（靴子留在画面里、躲开底部操作栏），从 0 连续增长，不跳变；贴墙仰视（pitch > 0）不管
-    // 室内被挤到 1.2 m 内（灯室下方天花板压着、相机抬不起来）时也补；两个条件都按权重渐入渐出，跨阈值不跳
+    // 室内被挤到 1.2 m 内（灯室下方天花板压着、相机抬不起来）、或场景标出的室外墙根被挤到 1.7 m 内时也补；三个条件都按权重渐入渐出，跨阈值不跳
     const overhead = Math.max(
       THREE.MathUtils.smoothstep(this.live.position.y - head.y, 0.1, 0.3),
       this.indoor ? 1 - THREE.MathUtils.smoothstep(this.currentDistance, 0.9, 1.2) : 0,
+      (this.closeFramingWeight?.(tp) ?? 0) * (1 - THREE.MathUtils.smoothstep(this.currentDistance, 1.3, 1.7)),
     );
     if (this.modeName === 'explore' && this.pitch <= 0 && overhead > 0) {
       // 相机空间里的竖直角（含过肩偏移，绕本地 X 转 = 改 euler.x）
