@@ -581,10 +581,11 @@ export class CameraFollowSystem {
     // 放在 frameTarget 之后（它按 this.pitch 重写朝向）。窄楼梯井里相机被拉近、枢轴又抬高时，汐可能落到画面下沿外：只往下补俯角（不动 yaw，W 仍是画面正前方），
     // 补量 = 脚底低出竖直半视角 65% 的部分（靴子留在画面里、躲开底部操作栏），从 0 连续增长，不跳变；贴墙仰视（pitch > 0）不管
     // 室内被挤到 1.2 m 内（灯室下方天花板压着、相机抬不起来）、或场景标出的室外墙根被挤到 1.7 m 内时也补；三个条件都按权重渐入渐出，跨阈值不跳
+    const closeFraming = (this.closeFramingWeight?.(tp) ?? 0) * (1 - THREE.MathUtils.smoothstep(this.currentDistance, 1.3, 1.7));
     const overhead = Math.max(
       THREE.MathUtils.smoothstep(this.live.position.y - head.y, 0.1, 0.3),
       this.indoor ? 1 - THREE.MathUtils.smoothstep(this.currentDistance, 0.9, 1.2) : 0,
-      (this.closeFramingWeight?.(tp) ?? 0) * (1 - THREE.MathUtils.smoothstep(this.currentDistance, 1.3, 1.7)),
+      closeFraming,
     );
     if (this.modeName === 'explore' && this.pitch <= 0 && overhead > 0) {
       // 相机空间里的竖直角（含过肩偏移，绕本地 X 转 = 改 euler.x）
@@ -602,7 +603,8 @@ export class CameraFollowSystem {
       if (this.fov.settled) {
         widen = !this.observing && span > baseHalf * 1.45 ? overhead * (Math.min(span / 1.45, baseHalf + THREE.MathUtils.degToRad(12.5)) - baseHalf) : 0;
       }
-      const rate = widen > this.fovWiden ? FOV_WIDEN_RISE : FOV_WIDEN_RATE;
+      // 室外墙根是一转镜头就挤到墙前（不像楼梯是慢慢走进去），放宽要快一些，不然靴子要两秒多才回到画面里
+      const rate = widen > this.fovWiden ? FOV_WIDEN_RISE * (1 + 2 * closeFraming) : FOV_WIDEN_RATE;
       this.fovWiden += (widen - this.fovWiden) * (1 - Math.exp(-rate * dt));
       const halfFov = baseHalf + this.fovWiden;
       this.live.fov = THREE.MathUtils.radToDeg(halfFov * 2);
