@@ -318,6 +318,9 @@ export function buildS1Greybox(mats: GreyboxMaterials = defaultGreyboxMaterials(
   addBox('s1-bound-e', [B.minX - 0.3, -2, B.minZ - 0.3], [B.minX, 10, 30], wallMat, 'wall');
   addBox('s1-bound-w', [B.maxX, -2, B.minZ - 0.3], [B.maxX + 0.3, 10, 30], wallMat, 'wall');
   addBox('s1-bound-s', [B.minX - 0.3, -2, B.minZ - 0.3], [B.maxX + 0.3, 10, B.minZ], wallMat, 'wall');
+  // 潮钟平台西侧的旧石仓（美术 env-unloading-shore-s1，在东界空气墙外，汐走不到）：没有碰撞，相机会退到墙后面、
+  // 挖洞只露出汐一小块、平台和路都被石墙挡住。给相机一个和石仓外轮廓一致的挡块（东面只到边界空气墙：再往外推到前山墙外皮 x≈-19.25 会把相机挤到 1 m 内、切掉汐的脚；镜头进墙那一小段由近镜头挖空处理）
+  addBox('s1-storehouse-camera', [-24.25, 2.4, -9.45], [B.minX - 0.3, 7.15, -3.55], wallMat, 'wall').userData.blocksCamera = true;
 
   root.updateMatrixWorld(true);
   return { root, colliders, walls, stoneSlotRails, decor };

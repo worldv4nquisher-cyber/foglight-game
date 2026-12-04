@@ -71,7 +71,7 @@ export class S1Scene extends LevelScene {
     this.greybox = buildS1Greybox(this.mats);
     this.scene.add(this.greybox.root);
     for (const m of this.greybox.colliders) this.tideColliders.push(this.physics.addMesh(m));
-    for (const m of this.greybox.walls) this.tideColliders.push(this.physics.addMesh(m, { kind: 'wall' }));
+    for (const m of this.greybox.walls) this.tideColliders.push(this.physics.addMesh(m, { kind: 'wall', blocksCamera: m.userData.blocksCamera === true }));
 
     // 美术
     this.art = buildS1Art(this.game.assets);
