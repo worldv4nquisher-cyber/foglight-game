@@ -8,6 +8,7 @@ import { EntityManager } from '@/entities/EntityManager';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
+import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
 import { buildChapelIsland } from './chapel';
@@ -26,6 +27,7 @@ import {
   type BellTowerPuzzles,
 } from './bellTower';
 import { BELL_TOWER_ART_ENTRIES, BellTowerArt } from './bellTowerArt';
+import { Ch3Ending } from './ending';
 
 type Mechanism = 'baseMirror' | 'southMirror' | 'northMirror';
 
@@ -42,7 +44,7 @@ const AMBIENT = [
 
 export class BellTowerScene extends BaseScene {
   readonly name: string;
-  override savePoint = null;
+  override savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null;
   override usePostFX = true;
   override atmosphere = {
     ...ATMOSPHERE_PRESETS['overcast-after-rain'],
@@ -58,8 +60,10 @@ export class BellTowerScene extends BaseScene {
   private readonly cam = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 
   private art!: BellTowerArt;
+  private ending!: Ch3Ending;
   private ready = false;
   private leaving = false;
+  private alive = true;
   private mechanism: Mechanism | null = null;
   private axisEdge: -1 | 0 | 1 = 0;
   private popContext: (() => void) | null = null;
@@ -69,10 +73,12 @@ export class BellTowerScene extends BaseScene {
     view: string | null,
     private readonly puzzles: BellTowerPuzzles,
     private readonly travel: Ch3Travel,
-    sceneName = 'ch3-whitebox-s3',
+    sceneName = 'ch3-bell-tower',
+    savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null = { chapterId: 'ch3', sceneId: 'ch3-s3', chapterComplete: false },
   ) {
     super(game);
     this.name = sceneName;
+    this.savePoint = view ? null : savePoint;
     this.shot = view ? VIEWS.s3[view] : undefined;
 
     const spawn = v(BRIDGE_TO);
@@ -123,10 +129,28 @@ export class BellTowerScene extends BaseScene {
       this.game.ui.hud.toast(t('ch1.common.tide_return'));
     };
 
-    for (const [key, volume] of AMBIENT) {
-      const buffer = this.game.assets.getAudio(key);
-      if (buffer) this.game.audio.startLoop(key, { buffer, volume });
+    if (!this.shot) {
+      switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
+      for (const [key, volume] of AMBIENT) {
+        const buffer = this.game.assets.getAudio(key);
+        if (buffer) this.game.audio.startLoop(key, { buffer, volume });
+      }
     }
+
+    this.ending = new Ch3Ending({
+      game: this.game,
+      scene: this.scene,
+      cameraFollow: this.follow,
+      alive: () => this.alive,
+      onComplete: () => {
+        if (this.savePoint) return this.game.flow.completeChapter3();
+        this.game.ui.fade.set(0);
+        this.rig.controller.locked = false;
+        this.game.ui.hud.show();
+        return Promise.resolve();
+      },
+    });
+    this.alive = true;
 
     this.game.ui.hud.show();
     this.game.ui.hud.setLocation(`沉钟屿 · ${STAGES.s3.title}`);
@@ -329,8 +353,10 @@ export class BellTowerScene extends BaseScene {
       } else if (res === 'ignited') {
         this.playSfx('sfx-ignite-lever', 0.85);
         this.playSfx('sfx-ignite', 0.95);
-        this.playSfx('sfx-tide-bell-ring', 0.45);
+        this.rig.controller.locked = true;
+        this.rig.controller.halt();
         this.game.ui.hud.toast('暖光涌满透镜——沉钟灯塔点亮了。');
+        this.ending.start();
       }
     } else if (nearReturn) {
       this.leaving = true;
@@ -355,6 +381,13 @@ export class BellTowerScene extends BaseScene {
       this.game.ui.hud.toast('顶层灯室点火口泛起冷白微光，可以上灯室点灯了。');
     }
 
+    if (this.ending.active) {
+      this.entities.fixedUpdate(dt);
+      this.physics.step(dt);
+      this.rig.body.afterPhysics();
+      return;
+    }
+
     if (this.mechanism) {
       this.updateMechanism();
     } else {
@@ -368,23 +401,30 @@ export class BellTowerScene extends BaseScene {
   override update(dt: number, alpha: number): void {
     if (!this.ready) return;
     this.art.sync(this.puzzles, dt, this.mechanism);
-    if (this.puzzles.lampLit && this.scene.fog instanceof THREE.FogExp2) {
+    if (!this.ending.active && this.puzzles.lampLit && this.scene.fog instanceof THREE.FogExp2) {
       const targetDensity = this.atmosphere.fogDensity * (0.8 - this.puzzles.lampProgress * 0.24);
       this.scene.fog.density = targetDensity;
     }
     this.entities.update(dt, alpha);
+    if (!this.shot) this.ending.update(dt);
     this.positionCamera(dt);
   }
 
   override exit(): void {
+    this.alive = false;
+    this.ending?.dispose();
     this.exitMechanism();
-    for (const [key] of AMBIENT) this.game.audio.stopLoop(key);
+    if (!this.shot) for (const [key] of AMBIENT) this.game.audio.stopLoop(key);
     this.game.ui.hud.setPrompt(null);
     this.game.ui.hud.hide();
-    this.game.ui.fade.set(0);
-    for (const root of this.entities.clear()) disposeObject3D(root);
+    if (!this.leaving && !this.ending?.endedBy) this.game.ui.fade.set(0);
+    for (const root of this.entities.clear()) disposeObject3D(root, { keep: this.game.assets.sharedResources() });
     this.art?.dispose();
     this.physics.clear();
+    const loaded = new Set(this.game.assets.loadedGroups);
+    for (const e of BELL_TOWER_ART_ENTRIES) {
+      if (e.group !== 'common' && !loaded.has(e.group)) this.game.assets.unload(e.key);
+    }
   }
 
   private positionCamera(dt: number): void {

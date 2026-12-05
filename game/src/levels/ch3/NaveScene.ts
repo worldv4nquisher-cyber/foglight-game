@@ -8,6 +8,7 @@ import { EntityManager } from '@/entities/EntityManager';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
+import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
 import { buildChapelIsland } from './chapel';
@@ -49,7 +50,7 @@ const AMBIENT = [
 
 export class NaveScene extends BaseScene {
   readonly name: string;
-  override savePoint = null;
+  override savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null;
   override usePostFX = true;
   override atmosphere = {
     ...ATMOSPHERE_PRESETS['overcast-after-rain'],
@@ -70,6 +71,7 @@ export class NaveScene extends BaseScene {
   private recall = 0;
   private leaving = false;
   private ready = false;
+  private readonly seenHints = new Set<string>();
   private readonly shot;
 
   constructor(
@@ -77,10 +79,12 @@ export class NaveScene extends BaseScene {
     view: string | null,
     private readonly puzzles: NavePuzzles,
     private readonly travel: Ch3Travel,
-    sceneName = 'ch3-whitebox-s1',
+    sceneName = 'ch3-nave',
+    savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null = { chapterId: 'ch3', sceneId: 'ch3-s1', chapterComplete: false },
   ) {
     super(game);
     this.name = sceneName;
+    this.savePoint = view ? null : savePoint;
     this.shot = view ? VIEWS.s1[view] : undefined;
     this.follow = new CameraFollowSystem(this.camera, game.input, {
       physics: this.physics,
@@ -140,10 +144,13 @@ export class NaveScene extends BaseScene {
     this.physics.killY = -1.6;
     this.physics.onFallOut = () => void this.rig.controller.teleportTo(v(CLOISTER_SAFE));
 
-    for (const [key, vol] of AMBIENT) {
-      if (!this.game.assets.has(key)) continue;
-      const buffer = this.game.assets.getAudio(key);
-      if (buffer) this.game.audio.startLoop(key, { buffer, volume: vol });
+    if (!this.shot) {
+      switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
+      for (const [key, vol] of AMBIENT) {
+        if (!this.game.assets.has(key)) continue;
+        const buffer = this.game.assets.getAudio(key);
+        if (buffer) this.game.audio.startLoop(key, { buffer, volume: vol });
+      }
     }
 
     this.game.ui.hud.show();
@@ -238,22 +245,27 @@ export class NaveScene extends BaseScene {
     this.openReading('沉廊泊口 · 记录', entries);
   }
 
-  private hint(): string {
+  private showHint(): void {
     const p = this.puzzles;
-    if (p.gateOpen) return '北侧防浪石闸门已开，沿北阶走向出口即可进入下一幕。';
-    if (!p.bargeAtSlot) {
-      return p.tide === 'low'
-        ? '中殿已退水，下到石槽把修缮浮驳推到天光正下方。'
-        : '先在东回廊操作三档潮汐闸，退到低潮就能下中殿推浮驳。';
+    const [key, msg]: [string, string] = p.gateOpen
+      ? ['gate', '北侧防浪石闸门已开，沿北阶走向出口即可进入下一幕。']
+      : !p.bargeAtSlot
+        ? p.tide === 'low'
+          ? ['barge-low', '中殿已退水，下到石槽把修缮浮驳推到天光正下方。']
+          : ['barge-sluice', '先在东回廊操作三档潮汐闸，退到低潮就能下中殿推浮驳。']
+        : !p.mirrorAligned
+          ? p.tide === 'mid'
+            ? ['mirror-mid', '沿东侧木栈桥走上浮驳，用 A/D 旋转铜镜对准北拱高处透镜。']
+            : ['mirror-sluice', '切到中潮，浮驳会升至与东侧栈桥齐平，可登驳调整铜镜。']
+          : p.tide === 'high'
+            ? ['beam-high', '天光正射向北拱光感锁，稍等石闸门开启。']
+            : ['beam-sluice', '铜镜已对准，回到东回廊把潮汐闸切到高潮即可接通天光。'];
+    if (this.savePoint && !this.seenHints.has(key)) {
+      this.seenHints.add(key);
+      this.game.save.addHintUsed();
+      this.game.save.flush();
     }
-    if (!p.mirrorAligned) {
-      return p.tide === 'mid'
-        ? '沿东侧木栈桥走上浮驳，用 A/D 旋转铜镜对准北拱高处透镜。'
-        : '切到中潮，浮驳会升至与东侧栈桥齐平，可登驳调整铜镜。';
-    }
-    return p.tide === 'high'
-      ? '天光正射向北拱光感锁，稍等石闸门开启。'
-      : '铜镜已对准，回到东回廊把潮汐闸切到高潮即可接通天光。';
+    this.game.ui.hud.toast(msg);
   }
 
   private updateMechanism(): void {
@@ -263,7 +275,7 @@ export class NaveScene extends BaseScene {
       this.exitMechanism();
       return;
     }
-    if (input.consumePressed('hint')) ui.hud.toast(this.hint());
+    if (input.consumePressed('hint')) this.showHint();
 
     // Support both native Q/E (partPrev/partNext) and A/D (moveX rising edge)
     const moveX = input.getAxis('moveX');
@@ -307,7 +319,7 @@ export class NaveScene extends BaseScene {
   private explore(): void {
     const { input, ui } = this.game;
     if (this.shot || this.leaving) return;
-    if (input.consumePressed('hint')) ui.hud.toast(this.hint());
+    if (input.consumePressed('hint')) this.showHint();
     if (input.consumePressed('journal')) {
       this.showJournal();
       return;
@@ -461,7 +473,11 @@ export class NaveScene extends BaseScene {
     this.game.ui.hud.setPuzzleBar(null);
     this.game.ui.hud.hide();
     if (!this.leaving) this.game.ui.fade.set(0);
-    for (const root of this.entities.clear()) disposeObject3D(root);
+    for (const root of this.entities.clear()) disposeObject3D(root, { keep: this.game.assets.sharedResources() });
     this.physics.clear();
+    const loaded = new Set(this.game.assets.loadedGroups);
+    for (const e of NAVE_ART_ENTRIES) {
+      if (e.group !== 'common' && !loaded.has(e.group)) this.game.assets.unload(e.key);
+    }
   }
 }

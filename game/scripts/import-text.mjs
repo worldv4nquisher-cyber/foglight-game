@@ -11,13 +11,15 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const jsonPath = resolve(root, '../docs/gdd/text-ch1.json');
 const ch2JsonPath = resolve(root, '../docs/gdd/text-ch2.json');
+const ch3JsonPath = resolve(root, '../docs/gdd/text-ch3.json');
 const outPath = join(root, 'src/content/text/zh-CN.ts');
 const checkOnly = process.argv.includes('--check');
 
 const json = JSON.parse(readFileSync(jsonPath, 'utf8'));
 const ch2Json = existsSync(ch2JsonPath) ? JSON.parse(readFileSync(ch2JsonPath, 'utf8')) : { strings: {}, entries: [] };
-const strings = { ...json.strings, ...ch2Json.strings };
-const entries = [...json.entries, ...ch2Json.entries];
+const ch3Json = existsSync(ch3JsonPath) ? JSON.parse(readFileSync(ch3JsonPath, 'utf8')) : { strings: {}, entries: [] };
+const strings = { ...json.strings, ...ch2Json.strings, ...ch3Json.strings };
+const entries = [...json.entries, ...ch2Json.entries, ...ch3Json.entries];
 
 /** text-ch1.md §0：「只一次」写在 trigger / note 里 */
 const ONCE = /只一次|只触发一次|仅一次/;
@@ -61,7 +63,7 @@ export function scanIds(dir = join(root, 'src')) {
       if (statSync(p).isDirectory()) walk(p);
       else if (/\.ts$/.test(f) && p !== outPath) {
         const src = readFileSync(p, 'utf8');
-        for (const m of src.matchAll(/['"`]((?:ch1|ch2|ui)\.[a-z0-9_]+(?:\.[a-z0-9_]+)+)['"`]/g)) found.push([m[1], relative(root, p)]);
+        for (const m of src.matchAll(/['"`]((?:ch1|ch2|ch3|ui)\.[a-z0-9_]+(?:\.[a-z0-9_]+)+)['"`]/g)) found.push([m[1], relative(root, p)]);
       }
     }
   };
@@ -132,13 +134,13 @@ export function hardcodedStory(dir = join(root, 'src')) {
 export const DEV_ONLY = {
   'src/scenes/TestbedScene.ts': '测试场地（?scene=testbed，只在 dev / 测试构建）',
   'src/levels/ch3/WhiteboxScene.ts': '沉钟屿白盒标牌（?ch3-whitebox，只在 dev / 测试构建）',
-  'src/levels/ch3/layout.ts': '沉钟屿白盒场景名（?ch3-whitebox，只在 dev / 测试构建）',
-  'src/levels/ch3/NaveScene.ts': '沉钟屿 S1 沉廊泊口交互与日志（?ch3-whitebox=s1，只在 dev / 测试构建）',
-  'src/levels/ch3/naveArt.ts': '沉钟屿 S1 沉廊泊口「苇」字木匣贴图（?ch3-whitebox=s1，只在 dev / 测试构建）',
-  'src/levels/ch3/TerraceScene.ts': '沉钟屿 S2 听钟坪与沉碑廊交互与日志（?ch3-whitebox=s2，只在 dev / 测试构建）',
-  'src/levels/ch3/terraceArt.ts': '沉钟屿 S2 听钟坪与沉碑廊石刻图谱贴图（?ch3-whitebox=s2，只在 dev / 测试构建）',
-  'src/levels/ch3/BellTowerScene.ts': '沉钟屿 S3 沉钟灯塔交互提示（?ch3-whitebox=s3，只在 dev / 测试构建）',
-  'src/levels/ch3/bellTowerArt.ts': '沉钟屿 S3 沉钟灯塔动态机关与灯束（?ch3-whitebox=s3，只在 dev / 测试构建）',
+  'src/levels/ch3/layout.ts': '沉钟屿场景标题与路线常量',
+  'src/levels/ch3/NaveScene.ts': '沉钟屿 S1 沉廊泊口交互与日志',
+  'src/levels/ch3/naveArt.ts': '沉钟屿 S1 沉廊泊口「苇」字木匣贴图',
+  'src/levels/ch3/TerraceScene.ts': '沉钟屿 S2 听钟坪与沉碑廊交互与日志',
+  'src/levels/ch3/terraceArt.ts': '沉钟屿 S2 听钟坪与沉碑廊石刻图谱贴图',
+  'src/levels/ch3/BellTowerScene.ts': '沉钟屿 S3 沉钟灯塔交互提示',
+  'src/levels/ch3/bellTowerArt.ts': '沉钟屿 S3 沉钟灯塔动态机关与灯束',
   'src/ui/DebugPanel.ts': 'F4 调试面板（仅 dev / 测试构建 + ?debug=1）',
   'src/config/atmosphere.ts': '氛围预设内部名，只在代码里区分预设',
   'src/config/atmosphere028.ts': '美术 atmosphere-028.json 原样副本（gen-atmo028 生成），中文只在节点名 / note 里，不上屏',
