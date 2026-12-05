@@ -163,6 +163,8 @@ export class NaveScene extends BaseScene {
     this.follow.enterPuzzleView(this.cam, { fov: 55, freeLook: false });
     this.rig.controller.locked = true;
     this.rig.controller.halt();
+    const moveX = this.game.input.getAxis('moveX');
+    this.axisEdge = moveX < -0.5 ? -1 : moveX > 0.5 ? 1 : 0;
     this.popContext = this.game.input.pushContext('puzzle');
     this.game.ui.hud.setPrompt(null);
   }
