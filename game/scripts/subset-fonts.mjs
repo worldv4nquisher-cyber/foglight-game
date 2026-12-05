@@ -42,6 +42,7 @@ const NOT_IN_PLAYER_UI = [
   'src/levels/ch3/WhiteboxScene.ts', 'src/levels/ch3/layout.ts',
   'src/levels/ch3/NaveScene.ts', 'src/levels/ch3/naveArt.ts',
   'src/levels/ch3/TerraceScene.ts', 'src/levels/ch3/terraceArt.ts',
+  'src/levels/ch3/BellTowerScene.ts', 'src/levels/ch3/bellTowerArt.ts',
 ];
 
 /** 当前用字（排序后的字符串） */
