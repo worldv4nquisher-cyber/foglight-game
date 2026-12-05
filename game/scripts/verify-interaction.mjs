@@ -998,10 +998,27 @@ test('push：只能站在推的那一侧推（离站位 > pushStandRadius 不出
     const wall = env.box('wall', [0, 0.6, -0.3], [3, 1.2, 0.1]);
     env.physics.addMesh(wall);
     at(env, 0, 0.2, Math.PI);
+    assert.notEqual(env.log.prompt.at(-1), text('ui.prompt.push'), '站位被挡：不显示推提示');
     env.step(1, { press: ['KeyE'] });
     env.step(30);
     assert.notEqual(env.ix.actionKind, 'push', '站位被挡：不进入推');
     assert.equal(raft.position.z, -1.5, '站位被挡：木筏不动');
+  }
+  {
+    const { env, it } = mk();
+    const obstacle = env.box('low-obstacle', [0.24, 0.25, -0.3], [0.28, 0.5, 0.1]);
+    env.physics.addMesh(obstacle);
+    at(env, 0.55, 0, Math.atan2(-0.55, -1.5));
+    assert.equal(env.ix.canInteract(it), false, '视线通畅但去推站位的路径被挡，不显示提示');
+  }
+  {
+    const { env, raft } = mk();
+    const wall = env.box('camera-wall', [0, 0.25, -0.3], [3, 0.5, 0.1]);
+    env.physics.addMesh(wall, { kind: 'wall', cameraOnly: true });
+    at(env, 0, 0.2, Math.PI);
+    assert.equal(env.log.prompt.at(-1), text('ui.prompt.push'));
+    env.step(60, { press: ['KeyE'] });
+    assert.ok(raft.position.z < -1.5, '相机挡块不妨碍按 E 推');
   }
 });
 
@@ -1246,6 +1263,18 @@ test('S1 退潮：站在石槽旁可看到标记并调查石槽', () => {
     assert.ok(env.ix.markers().some((m) => m.id === slot.id));
     env.tap('KeyE');
     assert.deepEqual(env.log.said, ['ch1.s1.stone_slot.inspect']);
+  } finally {
+    env.puzzles.dispose();
+  }
+});
+
+test('S2 日志站位避开书桌椅子', () => {
+  const env = inventoryScene('s2', true);
+  try {
+    const stand = env.ix.get('journal-s2').standPoint().position;
+    const chair = new THREE.Vector3(-4.5, S2.house.upperFloorY, -0.25);
+    assert.equal(stand.y, chair.y);
+    assert.ok(stand.distanceTo(chair) > gameplay.player.radius + Math.hypot(0.21, 0.2));
   } finally {
     env.puzzles.dispose();
   }

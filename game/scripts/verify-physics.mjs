@@ -1031,6 +1031,14 @@ test('裂湾村手记：鱼市线索不会预先解锁，重置机关不清除�
   assert.equal(new HarbourPuzzles().boardRead, false);
 });
 
+test('裂湾村落水按所在水域的水面判定', () => {
+  const harbour = new HarbourPuzzles();
+  harbour.outer.set('low', { instant: true });
+  assert.equal(harbour.atOrBelowWaterline(new THREE.Vector3(9, 1, WATER_SEAM + 1)), false);
+  assert.equal(harbour.atOrBelowWaterline(new THREE.Vector3(9, 1, WATER_SEAM - 1)), true);
+  assert.equal(harbour.atOrBelowWaterline(new THREE.Vector3(9, LOW_WATER, WATER_SEAM)), true);
+});
+
 test('裂湾村吊鱼箱：不能绕过鱼闸或断梯，重置后仍可吊箱并登甲板', () => {
   const physics = new PhysicsSystem();
   const crate = addHarbourColliders(physics);
@@ -1464,6 +1472,8 @@ test('沉钟屿 S1 沉廊泊口：三档潮汐闸、低潮推驳与线索、中�
     assert.strictEqual(colliders.bargeDeck.enabled, false);
     assert.strictEqual(colliders.waveGate.enabled, true);
     assert.strictEqual(puzzles.isColdWater(new THREE.Vector3(0, 0.35, -10)), true);
+    assert.ok(physics.sphereCast(new THREE.Vector3(8.8, 3.35, -3), new THREE.Vector3(-1, 0, 0), 0.2, 1) < 0.6,
+      '东回廊内柱挡住相机');
 
     place(env, new THREE.Vector3(3.0, 2.1, -12.0));
     walk(env, new THREE.Vector3(-1, 0, 0), 1.6, 2.5);
@@ -1504,6 +1514,13 @@ test('沉钟屿 S1 沉廊泊口：三档潮汐闸、低潮推驳与线索、中�
     ]);
 
     assert.strictEqual(puzzles.mirrorAligned, false);
+    const mooredZ = puzzles.bargeZ;
+    puzzles.rotateMirror(-1);
+    assert.equal(puzzles.mirrorStep, 1);
+    puzzles.resetMirror();
+    assert.equal(puzzles.mirrorStep, 2);
+    assert.equal(puzzles.tide, 'mid');
+    assert.equal(puzzles.bargeZ, mooredZ);
     puzzles.rotateMirror(-1);
     puzzles.rotateMirror(-1);
     assert.strictEqual(puzzles.mirrorAligned, true);
@@ -1677,6 +1694,7 @@ test('沉钟屿 S3 沉钟灯塔：底层配重与引光镜、中层双镜与主�
 
     // 1. Initial state: counterweight jammed, winch blocked, ignition not ready
     assert.strictEqual(puzzles.counterweightFree, false);
+    assert.equal(puzzles.hintStep, 'sluice');
     assert.strictEqual(puzzles.pullBellWinch(), 'jammed');
     assert.strictEqual(puzzles.pullIgnitionLever(), 'not_ready');
 
@@ -1691,15 +1709,23 @@ test('沉钟屿 S3 沉钟灯塔：底层配重与引光镜、中层双镜与主�
 
     // 3. Flood counterweight well & align Level 1 intake mirror
     assert.strictEqual(puzzles.toggleWellSluice(), true);
+    assert.equal(puzzles.hintStep, 'flooding');
     stepPuzzles(3.5);
     assert.strictEqual(puzzles.counterweightFree, true);
+    assert.equal(puzzles.hintStep, 'base');
     puzzles.stepBaseMirror(-1);
     puzzles.stepBaseMirror(-1);
     assert.strictEqual(puzzles.baseMirrorAligned, true);
     assert.strictEqual(puzzles.baseBeamActive, true);
+    assert.equal(puzzles.hintStep, 'south');
+
+    const [mx, my, mz] = BASE_MIRROR_POS;
+    place(env, new THREE.Vector3(mx, my + 0.1, mz + 1.2));
+    walk(env, new THREE.Vector3(0, 0, -1), 1.6, 1.0);
+    assert.ok(body.position.z - mz > 0.75, '角色不能穿过底层镜座');
 
     // 4. Climb Flight A (y=11->15) -> North Gallery -> Flight B (y=15->19) -> South Guide Mirror
-    walkRoute('登中层南廊导光镜', BASE_MIRROR_POS, [
+    walkRoute('登中层南廊导光镜', [mx, my, mz + 1.2], [
       [cx + 4.3, y0, cz + 3.6],
       [cx + 4.3, y0 + 4.0, cz - 4.2],
       [cx - 4.3, y0 + 4.0, cz - 4.2],
@@ -1722,6 +1748,7 @@ test('沉钟屿 S3 沉钟灯塔：底层配重与引光镜、中层双镜与主�
     assert.strictEqual(puzzles.northMirrorAligned, true);
     assert.strictEqual(puzzles.northBeamActive, true);
     assert.strictEqual(puzzles.ignitionReady, false);
+    assert.equal(puzzles.hintStep, 'winch');
 
     // 6. Climb Flight D (y=23->27) -> Main Fog Bell Winch
     walkRoute('登中层主雾钟绞绳', NORTH_MIRROR_POS, [
@@ -1734,6 +1761,7 @@ test('沉钟屿 S3 沉钟灯塔：底层配重与引光镜、中层双镜与主�
     assert.strictEqual(puzzles.bellPlumbed, true);
     assert.strictEqual(puzzles.topFogClearProgress, 1);
     assert.strictEqual(puzzles.ignitionReady, true);
+    assert.equal(puzzles.hintStep, 'ignition');
 
     // 7. Climb Flight E (y=27->31) -> Top Lantern Room Outer Gallery -> Ignition Lever
     walkRoute('登顶层灯室点火拉杆', BELL_WINCH_POS, [

@@ -45,6 +45,10 @@ export class OcclusionCutaway {
     return this.focus.z > 0;
   }
 
+  reset(): void {
+    this.focus.set(0, 0, 0);
+  }
+
   update(dt: number, camera: THREE.Camera, player: THREE.Vector3, exploring: boolean): void {
     this.sweep += dt;
     if (this.sweep >= SWEEP_INTERVAL) {
@@ -52,7 +56,7 @@ export class OcclusionCutaway {
       this.patchTree(this.root);
     }
     if (!exploring) {
-      this.focus.set(0, 0, 0);
+      this.reset();
       return;
     }
     camera.updateMatrixWorld();

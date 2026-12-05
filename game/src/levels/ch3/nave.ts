@@ -30,12 +30,13 @@ export const BARGE_START_Z = -5.5;
 export const BARGE_SLOT_Z = -12.0;
 export const MIRROR_STEPS = 6;
 export const MIRROR_TARGET_STEP = 0;
+const MIRROR_START_STEP = 2;
 
 export class NavePuzzles {
   tide: TideTier = 'high';
   waterLevel: number = HIGH_WATER;
   bargeZ: number = BARGE_START_Z;
-  mirrorStep = 2;
+  mirrorStep = MIRROR_START_STEP;
   lockCharge = 0;
   gateOpen = false;
   gateProgress = 0;
@@ -119,6 +120,10 @@ export class NavePuzzles {
     return true;
   }
 
+  resetMirror(): void {
+    this.mirrorStep = MIRROR_START_STEP;
+  }
+
   reset(): void {
     this.tide = 'high';
     this.waterLevel = HIGH_WATER;
@@ -128,7 +133,7 @@ export class NavePuzzles {
     this.bargeFrom = BARGE_START_Z;
     this.bargeTarget = BARGE_START_Z;
     this.bargeTime = BARGE_PUSH_SEC;
-    this.mirrorStep = 2;
+    this.resetMirror();
     this.lockCharge = 0;
     this.gateOpen = false;
     this.gateProgress = 0;

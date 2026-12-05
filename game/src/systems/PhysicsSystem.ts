@@ -306,12 +306,14 @@ export class PhysicsSystem {
    * 没碰到返回 maxDist；起点已经重叠返回 0。空气墙默认不参与，可用 blocksCamera 显式启用。
    * 实现为 sphere tracing（每步前进「到最近表面的距离 - 半径」），精确且不会漏掉薄墙。
    */
-  sphereCast(origin: THREE.Vector3, dir: THREE.Vector3, radius: number, maxDist: number): number {
+  sphereCast(origin: THREE.Vector3, dir: THREE.Vector3, radius: number, maxDist: number, forBody: 'camera' | 'character' = 'camera'): number {
     castBox.makeEmpty().expandByPoint(origin);
     castP.copy(origin).addScaledVector(dir, maxDist);
     castBox.expandByPoint(castP).expandByScalar(radius + 0.01);
     castCands.length = 0;
-    for (const c of this.colliders) if (c.enabled && c.blocksCamera && c.bounds.intersectsBox(castBox)) castCands.push(c);
+    for (const c of this.colliders) {
+      if (c.enabled && (forBody === 'camera' ? c.blocksCamera : !c.cameraOnly) && c.bounds.intersectsBox(castBox)) castCands.push(c);
+    }
     if (castCands.length === 0) return maxDist;
     let t = 0;
     for (let i = 0; i < 48; i++) {

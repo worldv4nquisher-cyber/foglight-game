@@ -68,6 +68,10 @@ export class HarbourPuzzles {
     return this.motion !== null;
   }
 
+  atOrBelowWaterline(position: THREE.Vector3): boolean {
+    return position.y <= (position.z >= WATER_SEAM ? this.outer.level : this.inner.level);
+  }
+
   finish(): void {
     this.outer.set('low', { instant: true });
     this.gateClosed = this.crossed = true;

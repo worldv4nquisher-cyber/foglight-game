@@ -255,7 +255,7 @@ export class NaveScene extends BaseScene {
           : ['barge-sluice', '先在东回廊操作三档潮汐闸，退到低潮就能下中殿推浮驳。']
         : !p.mirrorAligned
           ? p.tide === 'mid'
-            ? ['mirror-mid', '沿东侧木栈桥走上浮驳，用 A/D 旋转铜镜对准北拱高处透镜。']
+            ? ['mirror-mid', '沿东侧木栈桥走上浮驳，用 A / D 或 Q / E 旋转铜镜对准北拱高处透镜。']
             : ['mirror-sluice', '切到中潮，浮驳会升至与东侧栈桥齐平，可登驳调整铜镜。']
           : p.tide === 'high'
             ? ['beam-high', '天光正射向北拱光感锁，稍等石闸门开启。']
@@ -308,11 +308,14 @@ export class NaveScene extends BaseScene {
 
     if (this.mechanism === 'mirror') {
       const p = this.puzzles;
-      const status = p.mirrorAligned ? '已对准北拱透镜' : `偏转 ${p.mirrorStep * 60}°`;
-      ui.hud.setPuzzleBar(`浮驳铜镜\u3000${status}\u3000|\u3000Q / E 旋转 · Tab / 右键 退出`);
-      if (stepDir !== 0 && p.rotateMirror(stepDir)) {
+      if (input.consumePressed('resetPuzzle')) {
+        p.resetMirror();
+        this.playSfx('sfx-mirror-click', 0.45);
+      } else if (stepDir !== 0 && p.rotateMirror(stepDir)) {
         this.playSfx('sfx-mirror-click', 0.75);
       }
+      const status = p.mirrorAligned ? '已对准北拱透镜' : `偏转 ${p.mirrorStep * 60}°`;
+      ui.hud.setPuzzleBar(`浮驳铜镜\u3000${status}\u3000|\u3000A / D 或 Q / E 旋转 · R 重置 · Tab / 右键 退出`);
     }
   }
 

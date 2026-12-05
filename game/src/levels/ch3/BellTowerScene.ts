@@ -2,9 +2,12 @@ import * as THREE from 'three';
 import type { Game } from '@/core/Game';
 import { t } from '@/content/text';
 import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
+import { gameplay } from '@/config/gameplay';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
+import { CharacterNearFade, nearFadeAlpha } from '@/render/nearFade';
+import { OcclusionCutaway } from '@/render/occlusionCutaway';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
@@ -12,7 +15,7 @@ import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
 import { buildChapelIsland } from './chapel';
-import { BRIDGE_TO, STAGES, VIEWS, type Point } from './layout';
+import { BRIDGE_TO, STAGES, TOWER_CENTER, VIEWS, type Point } from './layout';
 import type { Ch3Travel } from './NaveScene';
 import {
   BASE_MIRROR_POS,
@@ -42,6 +45,18 @@ const AMBIENT = [
   ['amb-waves-crash', 0.22],
 ] as const;
 
+const HINTS: Record<BellTowerPuzzles['hintStep'], string> = {
+  sluice: '进塔后找底层西侧的潮汐闸，开启闸门，让海水浮起配重箱。',
+  flooding: '潮汐闸已打开，稍等水位升高，配重浮箱就会脱离淤泥。',
+  base: '转动底层引光镜，把东窗的冷光引入塔井。',
+  south: '沿楼梯上到南廊，调整导光镜，把光送往北廊。',
+  north: '继续上到北廊，转动导光镜，把冷光送向灯室。',
+  winch: '去上层南廊拉动绞绳，敲响主雾钟，让钟口回正。',
+  toll: '稍等主雾钟回正、塔顶浓雾散去，冷光就能穿过灯室。',
+  ignition: '沿楼梯上到顶层灯室，拉下点火拉杆。',
+  lit: '沉钟灯塔主灯已点亮。',
+};
+
 export class BellTowerScene extends BaseScene {
   readonly name: string;
   override savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null;
@@ -60,6 +75,9 @@ export class BellTowerScene extends BaseScene {
   private readonly cam = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 
   private art!: BellTowerArt;
+  private cutaway: OcclusionCutaway | null = null;
+  private nearFade!: CharacterNearFade;
+  private readonly seenHints = new Set<string>();
   private ending!: Ch3Ending;
   private ready = false;
   private leaving = false;
@@ -89,6 +107,10 @@ export class BellTowerScene extends BaseScene {
     const heading = v(STAGES.s3.look).sub(spawn);
     this.follow.yaw = Math.atan2(-heading.x, -heading.z);
     this.follow.pitch = Math.atan2(heading.y - 1.35, Math.hypot(heading.x, heading.z));
+    const { x, baseY, z } = TOWER_CENTER;
+    const chamber = new THREE.Box3(new THREE.Vector3(x - 5.3, baseY, z - 5.3), new THREE.Vector3(x + 5.3, baseY + 20, z + 5.3));
+    this.follow.indoorVolumes = [chamber];
+    this.follow.targetFramingWeight = (point) => chamber.containsPoint(point) ? 1 : 0;
     this.cleanups.push(() => this.follow.dispose());
   }
 
@@ -119,6 +141,7 @@ export class BellTowerScene extends BaseScene {
 
     const spawn = v(BRIDGE_TO).add(new THREE.Vector3(0, 0.1, 0));
     this.rig = createPlayer(this.game, this.physics, spawn, () => this.follow.moveYaw);
+    this.nearFade = new CharacterNearFade(this.rig.visual);
     this.follow.target = this.rig.entity.object3D;
     this.entities.add(this.rig.entity);
     if (this.shot) this.rig.visual.visible = false;
@@ -162,6 +185,16 @@ export class BellTowerScene extends BaseScene {
   private playSfx(key: string, volume = 0.7): void {
     const buf = this.game.assets.getAudio(key);
     if (buf) this.game.audio.playBuffer(buf, volume);
+  }
+
+  private showHint(): void {
+    const step = this.puzzles.hintStep;
+    if (this.savePoint && !this.seenHints.has(step)) {
+      this.seenHints.add(step);
+      this.game.save.addHintUsed();
+      this.game.save.flush();
+    }
+    this.game.ui.hud.toast(HINTS[step]);
   }
 
   private enterMechanism(id: Mechanism): void {
@@ -388,6 +421,7 @@ export class BellTowerScene extends BaseScene {
       return;
     }
 
+    if (this.game.input.consumePressed('hint')) this.showHint();
     if (this.mechanism) {
       this.updateMechanism();
     } else {
@@ -414,6 +448,8 @@ export class BellTowerScene extends BaseScene {
     this.alive = false;
     this.ending?.dispose();
     this.exitMechanism();
+    this.cutaway?.reset();
+    this.nearFade?.set(1);
     if (!this.shot) for (const [key] of AMBIENT) this.game.audio.stopLoop(key);
     this.game.ui.hud.setPrompt(null);
     this.game.ui.hud.hide();
@@ -430,6 +466,11 @@ export class BellTowerScene extends BaseScene {
   private positionCamera(dt: number): void {
     if (!this.shot) {
       this.follow.update(dt);
+      const exploring = this.follow.modeName === 'explore' && !this.follow.eyeActive;
+      const player = this.rig.entity.object3D.position;
+      this.cutaway ??= new OcclusionCutaway(this.scene);
+      this.cutaway.update(dt, this.camera, player, exploring && !this.ending.active);
+      this.nearFade.set(exploring && !this.follow.blending && !this.ending.active ? nearFadeAlpha(this.follow.headDistance, gameplay.camera.nearFade) : 1);
       return;
     }
     this.camera.position.copy(v(this.shot[0]));

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { Whitebox } from '@/levels/ch2/geometry';
+import { BASE_MIRROR_POS, MIRROR_BODY_HEIGHT, MIRROR_BODY_RADIUS } from './bellTower';
 import { TOWER_CENTER, type Point } from './layout';
 
 const SEA = 0x3b5965;
@@ -138,8 +139,8 @@ function buildS1SunkenNave(w: Whitebox, playableS1: boolean): void {
   // East cloister solid outer arcade wall & piers
   w.box(g, [12.55, 4.8, -8.5], [0.6, 5.6, 39.5], STONE_DARK, true);
   for (let z = 9; z >= -27; z -= 6) {
-    w.box(g, [12.1, 4.6, z], [0.9, 5.2, 0.9], STONE);
-    w.box(g, [7.7, 4.6, z], [0.7, 5.2, 0.7], STONE);
+    w.box(g, [12.1, 4.6, z], [0.9, 5.2, 0.9], STONE, playableS1);
+    w.box(g, [7.7, 4.6, z], [0.7, 5.2, 0.7], STONE, playableS1);
     w.beam(g, [7.7, 7.1, z], [12.1, 7.4, z], 0.32, BEAM);
   }
   // Cloister timber roof ribs (partially broken)
@@ -537,6 +538,15 @@ export function buildChapelIsland(
   buildS1SunkenNave(w, playableS1);
   buildS2BellTerrace(w, playableS2);
   buildS3BellTowerLighthouse(w, playableS2, playableS3);
+  if (playableS3) {
+    const [x, y, z] = BASE_MIRROR_POS;
+    const radius = MIRROR_BODY_RADIUS / Math.cos(Math.PI / 12);
+    const collider = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, MIRROR_BODY_HEIGHT, 12), new THREE.MeshBasicMaterial());
+    collider.position.set(x, y + MIRROR_BODY_HEIGHT / 2, z);
+    physics.addMesh(collider, { name: 'ch3-base-mirror', blocksCamera: false });
+    collider.geometry.dispose();
+    collider.material.dispose();
+  }
   w.finish();
   return w.root;
 }

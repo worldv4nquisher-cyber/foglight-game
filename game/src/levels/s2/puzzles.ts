@@ -250,11 +250,10 @@ export function buildS2Puzzles(d: S2PuzzleDeps): S2Puzzles {
 
   // ======================================================== 二层书桌：日志、纸条、抽屉信纸、海图、风灯 socket
   const [jx, jy, jz] = S2.points.journalSocket;
-  const [dsx, dsy, dsz] = S2.points.deskInteract;
-  const deskStand = standAt('desk-s2', dsx, dsy, dsz, dsx - 1, dsz);
   // 书桌风灯 socket = 美术 019 lanternSocket (−5.05, 3.75, −0.35)（制作人 1029：z 用美术值；相对站位是正前 0.45、偏右 10 cm，
   // 017 xi-place-table 按 5 cm 调，差 5 cm 手上看不出——README-s2-layout）
   const [lsx, lsy, lsz] = S2.points.lanternSocket;
+  const deskStand = standAt('desk-s2', ...S2.points.journalStand, lsx, lsz);
   const deskSocket = new THREE.Object3D();
   deskSocket.name = S2_IDS.deskSocket;
   // 美术风灯原点在提手：桌面 socket 抬到提手高度（桌面 + 灯高 0.28 = 二层地板上 1.03 m，与 017 xi-place-table 对齐值一致）
