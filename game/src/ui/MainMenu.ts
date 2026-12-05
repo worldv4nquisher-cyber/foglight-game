@@ -177,7 +177,8 @@ export class MainMenu {
   private openCredits(): void {
     this.home.hidden = true;
     this.credits.onBack = () => this.backToHome();
-    this.credits.show(this.game.save.lastSave?.chapterId === 'ch2' ? 'ch2' : 'ch1');
+    const ch = this.game.save.lastSave?.chapterId;
+    this.credits.show(ch === 'ch3' ? 'ch3' : ch === 'ch2' ? 'ch2' : 'ch1');
   }
 
   private async onNewGame(): Promise<void> {
