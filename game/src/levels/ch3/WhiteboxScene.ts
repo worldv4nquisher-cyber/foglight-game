@@ -10,6 +10,8 @@ import { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { v } from '@/levels/ch2/geometry';
 import { buildChapelIsland } from './chapel';
 import { BRIDGE_FROM, BRIDGE_TO, STAGES, TOWER_CENTER, VIEWS, type Point, type Stage } from './layout';
+import { NavePuzzles } from './nave';
+import { NaveScene } from './NaveScene';
 
 const LABELS: Record<Stage, ReadonlyArray<readonly [string, Point, number]>> = {
   s1: [
@@ -153,8 +155,14 @@ class WhiteboxScene extends BaseScene {
 }
 
 export async function openWhitebox(game: Game, stage: Stage, view: string | null): Promise<void> {
-  for (const id of ['s1', 's2', 's3'] as const) {
-    game.scenes.register(nameFor(id), (g) => new WhiteboxScene(g, id, id === stage ? view : null));
-  }
+  const nave = new NavePuzzles();
+  if (stage !== 's1') nave.finish();
+  const travel = (next: Stage): void => {
+    void game.scenes.change(nameFor(next));
+  };
+  game.scenes
+    .register(nameFor('s1'), (g) => new NaveScene(g, stage === 's1' ? view : null, nave, travel, nameFor('s1')))
+    .register(nameFor('s2'), (g) => new WhiteboxScene(g, 's2', stage === 's2' ? view : null))
+    .register(nameFor('s3'), (g) => new WhiteboxScene(g, 's3', stage === 's3' ? view : null));
   await game.scenes.change(nameFor(stage));
 }

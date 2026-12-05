@@ -40,6 +40,7 @@ function walk(dir, out = []) {
 const NOT_IN_PLAYER_UI = [
   'src/config/atmosphere028.ts', 'src/config/perf-spots.ts', 'src/debug/perfSpot.ts',
   'src/levels/ch3/WhiteboxScene.ts', 'src/levels/ch3/layout.ts',
+  'src/levels/ch3/NaveScene.ts', 'src/levels/ch3/naveArt.ts',
 ];
 
 /** 当前用字（排序后的字符串） */
