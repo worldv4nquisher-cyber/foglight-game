@@ -12,6 +12,8 @@ import { buildChapelIsland } from './chapel';
 import { BRIDGE_FROM, BRIDGE_TO, STAGES, TOWER_CENTER, VIEWS, type Point, type Stage } from './layout';
 import { NavePuzzles } from './nave';
 import { NaveScene } from './NaveScene';
+import { TerracePuzzles } from './terrace';
+import { TerraceScene } from './TerraceScene';
 
 const LABELS: Record<Stage, ReadonlyArray<readonly [string, Point, number]>> = {
   s1: [
@@ -70,11 +72,11 @@ class WhiteboxScene extends BaseScene {
   private readonly shot;
   private leaving = false;
 
-  constructor(game: Game, private stage: Stage, view: string | null) {
+  constructor(game: Game, private stage: Stage, view: string | null, spawnOverride?: Point) {
     super(game);
     this.name = nameFor(stage);
     this.shot = view ? VIEWS[stage][view] : undefined;
-    const spawn = v(STAGES[stage].spawn);
+    const spawn = v(spawnOverride ?? STAGES[stage].spawn);
     this.follow = new CameraFollowSystem(this.camera, game.input, {
       physics: this.physics,
       events: game.events,
@@ -156,13 +158,18 @@ class WhiteboxScene extends BaseScene {
 
 export async function openWhitebox(game: Game, stage: Stage, view: string | null): Promise<void> {
   const nave = new NavePuzzles();
+  const terrace = new TerracePuzzles();
   if (stage !== 's1') nave.finish();
+  if (stage === 's3') terrace.finish();
+  let s3FromBridge = false;
   const travel = (next: Stage): void => {
+    if (next === 's3') s3FromBridge = true;
     void game.scenes.change(nameFor(next));
   };
   game.scenes
     .register(nameFor('s1'), (g) => new NaveScene(g, stage === 's1' ? view : null, nave, travel, nameFor('s1')))
-    .register(nameFor('s2'), (g) => new WhiteboxScene(g, 's2', stage === 's2' ? view : null))
-    .register(nameFor('s3'), (g) => new WhiteboxScene(g, 's3', stage === 's3' ? view : null));
+    .register(nameFor('s2'), (g) => new TerraceScene(g, stage === 's2' ? view : null, terrace, travel, nameFor('s2')))
+    .register(nameFor('s3'), (g) =>
+      new WhiteboxScene(g, 's3', stage === 's3' ? view : null, s3FromBridge ? BRIDGE_TO : undefined));
   await game.scenes.change(nameFor(stage));
 }

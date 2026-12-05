@@ -25,6 +25,7 @@ import { CableCar, PRISM_CONTROL, PRISM_DETENTS, PrismSplitter, WINCH } from '@/
 import { buildChapelIsland } from '@/levels/ch3/chapel';
 import { BRIDGE_FROM, BRIDGE_TO, STAGES as CH3_STAGES, TOWER_CENTER } from '@/levels/ch3/layout';
 import { addNaveColliders, NavePuzzles } from '@/levels/ch3/nave';
+import { addTerraceColliders, S2_BRIDGE_EXIT, TerracePuzzles } from '@/levels/ch3/terrace';
 
 const DT = 1 / 60;
 const results = [];
@@ -1511,6 +1512,115 @@ test('沉钟屿 S1 沉廊泊口：三档潮汐闸、低潮推驳与线索、中�
       [0.0, 6.5, -38.0],
       CH3_STAGES.s1.exit,
     ]);
+  } finally {
+    physics.clear();
+    world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
+});
+
+test('沉钟屿 S2 听钟坪与沉碑廊：石龛排水、双传声罩定向、三钟合鸣显桥并步行跨越海峡', () => {
+  const physics = new PhysicsSystem();
+  const world = buildChapelIsland(physics, false, true);
+  const puzzles = new TerracePuzzles();
+  const colliders = addTerraceColliders(physics);
+  colliders.sync(puzzles);
+  const body = new CharacterBody();
+  physics.addBody(body);
+  const env = { physics, body };
+
+  const stepPuzzles = (seconds) => {
+    const steps = Math.ceil(seconds / DT);
+    for (let i = 0; i < steps; i++) {
+      puzzles.fixedUpdate(DT);
+      colliders.sync(puzzles);
+    }
+  };
+
+  const walkRoute = (label, start, waypoints) => {
+    place(env, new THREE.Vector3(start[0], start[1] + 0.1, start[2]));
+    assert.ok(body.onGround, `${label}: 起点未落地`);
+    for (const [x, y, z] of waypoints) {
+      let distance = Infinity;
+      for (let step = 0; step < 1200; step++) {
+        const dx = x - body.position.x;
+        const dz = z - body.position.z;
+        distance = Math.hypot(dx, dz);
+        if (distance < 0.22) break;
+        body.velocity.x = 1.6 * dx / distance;
+        body.velocity.z = 1.6 * dz / distance;
+        physics.step(DT);
+      }
+      assert.ok(distance < 0.35 && Math.abs(y - body.position.y) < 0.45 && body.onGround,
+        `${label}: (${x}, ${y}, ${z}) ← ${body.position.toArray().map((n) => n.toFixed(2))}`);
+    }
+  };
+
+  try {
+    // 1. Initial state: bass bell submerged, abutment barrier blocks chasm, premature chime does not reveal bridge
+    assert.strictEqual(puzzles.bassBellFree, false);
+    assert.strictEqual(puzzles.eastAligned, false);
+    assert.strictEqual(puzzles.westAligned, false);
+    assert.strictEqual(puzzles.bridgeWalkable, false);
+    assert.strictEqual(colliders.abutmentStop.enabled, true);
+    assert.strictEqual(colliders.spectralBridgeDeck.enabled, false);
+    assert.strictEqual(puzzles.isColdAlcoveWater(new THREE.Vector3(12.0, 6.0, -71.5)), true);
+
+    place(env, new THREE.Vector3(0, 11.1, -62.5));
+    walk(env, new THREE.Vector3(0, 0, -1), 1.6, 2.5);
+    assert.ok(body.onGround && body.position.z > -64.4, `显桥前望海亭护栏应阻挡落海：z=${body.position.z.toFixed(2)}`);
+
+    assert.strictEqual(puzzles.pullChimeCord(), true);
+    stepPuzzles(3.2);
+    assert.strictEqual(puzzles.bridgeRevealed, false);
+
+    // 2. Walk from S2 spawn to Stele Cloister, Watch House interior, West Bell, East Bell, Alcove Sluice
+    walkRoute('露台探索', CH3_STAGES.s2.spawn, [
+      [-10.5, 11.0, -48.2],
+      [-14.5, 11.0, -48.2],
+      [-10.2, 11.0, -52.5],
+      [-12.6, 11.0, -52.5],
+      [-10.2, 11.0, -52.5],
+      [-10.8, 11.0, -59.5],
+      [11.8, 11.0, -52.5],
+      [9.2, 11.0, -59.2],
+    ]);
+
+    // 3. Drain alcove sluice -> bass bell emerges, walk down stairs to bass bell alcove
+    assert.strictEqual(puzzles.toggleAlcoveDrain(), true);
+    stepPuzzles(4.0);
+    assert.strictEqual(puzzles.bassBellFree, true);
+    assert.strictEqual(puzzles.isColdAlcoveWater(new THREE.Vector3(12.0, 6.0, -71.5)), false);
+    walkRoute('低音大钟石龛', [12.0, 11.0, -61.0], [
+      [12.0, 6.0, -71.2],
+      [12.0, 11.0, -61.0],
+    ]);
+
+    // 4. Align East & West acoustic hoods and ring the Master Chime Cord -> spectral bridge materializes
+    puzzles.stepEastHood(-1);
+    puzzles.stepEastHood(-1);
+    assert.strictEqual(puzzles.eastAligned, true);
+    puzzles.stepWestHood(1);
+    puzzles.stepWestHood(1);
+    assert.strictEqual(puzzles.westAligned, true);
+    assert.strictEqual(puzzles.allReady, true);
+
+    assert.strictEqual(puzzles.pullChimeCord(), true);
+    stepPuzzles(6.5);
+    assert.strictEqual(puzzles.bridgeRevealed, true);
+    assert.strictEqual(puzzles.bridgeWalkable, true);
+    assert.strictEqual(colliders.abutmentStop.enabled, false);
+    assert.strictEqual(colliders.spectralBridgeDeck.enabled, true);
+
+    // 5. Walk across the materialized spectral bridge from Lookout Pavilion to S2 exit (S3 headland)
+    walkRoute('跨越雾中旧桥', [0, 11.0, -61.2], [
+      [0, 11.0, -70.6],
+      S2_BRIDGE_EXIT,
+    ]);
+
+    // 6. Verify bridge side guardrails prevent falling off the spectral bridge
+    place(env, new THREE.Vector3(0, 11.1, -70.6));
+    walk(env, new THREE.Vector3(1, 0, 0), 1.6, 2.5);
+    assert.ok(body.onGround && body.position.x < 2.1, `雾桥侧护栏应阻挡坠海：x=${body.position.x.toFixed(2)}`);
   } finally {
     physics.clear();
     world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
