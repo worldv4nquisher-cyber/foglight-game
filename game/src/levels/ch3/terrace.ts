@@ -36,8 +36,7 @@ export function aimYaw(from: Point, to: Point): number {
 
 function stepOffsetRad(step: number): number {
   const s = ((step % HOOD_STEPS) + HOOD_STEPS) % HOOD_STEPS;
-  const signed = s <= 3 ? s : s - HOOD_STEPS;
-  return (signed * Math.PI) / 6; // 30 deg per detent
+  return (s * Math.PI * 2) / HOOD_STEPS; // 60 deg per detent (full 360 deg ring)
 }
 
 export const EAST_TARGET_YAW = aimYaw(EAST_BELL_POS, CHASM_TARGET);
