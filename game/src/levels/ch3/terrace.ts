@@ -153,10 +153,10 @@ export class TerracePuzzles {
   }
 
   isColdAlcoveWater(pos: THREE.Vector3): boolean {
-    return pos.x > 8.8
-      && pos.x < 15.2
-      && pos.z < -62.5
-      && pos.z > -75.0
+    return pos.x > 9.4
+      && pos.x < 14.6
+      && pos.z < -69.3
+      && pos.z > -74.7
       && pos.y < this.alcoveWaterLevel - 0.55;
   }
 
