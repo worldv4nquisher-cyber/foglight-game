@@ -380,6 +380,17 @@ export class NaveScene extends BaseScene {
 
   override fixedUpdate(dt: number): void {
     if (!this.ready) return;
+    if (this.readingEl) {
+      if (
+        this.game.input.consumePressed('exitPuzzle')
+        || this.game.input.consumePressed('journal')
+        || this.game.input.consumePressed('advance')
+      ) {
+        this.closeReading();
+      }
+      return;
+    }
+
     const events = this.puzzles.fixedUpdate(dt);
     this.colliders.sync(this.puzzles);
 
@@ -394,17 +405,6 @@ export class NaveScene extends BaseScene {
     if (events.gateJustOpened) {
       this.playSfx('sfx-gate-open', 0.9);
       this.game.ui.hud.toast('防浪石闸门缓缓升起，通往北阶的路打开了。');
-    }
-
-    if (this.readingEl) {
-      if (
-        this.game.input.consumePressed('exitPuzzle')
-        || this.game.input.consumePressed('journal')
-        || this.game.input.consumePressed('advance')
-      ) {
-        this.closeReading();
-      }
-      return;
     }
 
     if (this.mechanism) {
