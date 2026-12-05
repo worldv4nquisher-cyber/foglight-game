@@ -68,11 +68,17 @@ function bootstrap(): void {
     .register('testbed', (g) => new TestbedScene(g));
   game.start();
   if (import.meta.env.DEV || import.meta.env.MODE === 'smoke') {
-    const whitebox = testParam('ch2-whitebox');
-    if (whitebox === 's1' || whitebox === 's2' || whitebox === 's3') {
+    const ch2Whitebox = testParam('ch2-whitebox');
+    const ch3Whitebox = testParam('ch3-whitebox');
+    if (ch2Whitebox === 's1' || ch2Whitebox === 's2' || ch2Whitebox === 's3') {
       const view = testParam('view');
       void import('@/levels/ch2/WhiteboxScene')
-        .then(({ openWhitebox }) => openWhitebox(game, whitebox, view))
+        .then(({ openWhitebox }) => openWhitebox(game, ch2Whitebox, view))
+        .catch((err: unknown) => showFatal(err instanceof Error ? err.message : String(err)));
+    } else if (ch3Whitebox === 's1' || ch3Whitebox === 's2' || ch3Whitebox === 's3') {
+      const view = testParam('view');
+      void import('@/levels/ch3/WhiteboxScene')
+        .then(({ openWhitebox }) => openWhitebox(game, ch3Whitebox, view))
         .catch((err: unknown) => showFatal(err instanceof Error ? err.message : String(err)));
     } else {
       void game.scenes.change('boot');
