@@ -598,16 +598,17 @@ export class CameraFollowSystem {
       const below = -Math.atan2(framingDir.y, Math.max(-framingDir.z, 1e-3));
       framingDir.set(tp.x, this.pivotY + 1.65, tp.z).sub(this.live.position).applyQuaternion(framingQ);
       const headUp = Math.atan2(framingDir.y, Math.max(-framingDir.z, 1e-3));
-      // 贴得太近、整个人（脚底 → 头顶 1.65 m）竖着装不下下沿 65% + 上沿 80% 时，视角连续放宽（最多 +25°）
+      // 贴得太近、整个人（脚底 → 头顶 1.65 m）竖着装不下下沿 65% + 上沿 80% 时，视角连续放宽（最多 +25°，场景标出的室外墙根最多 +37°）
       const baseHalf = THREE.MathUtils.degToRad(this.fov.value) / 2;
       const span = below + headUp;
       // 右键观察时保留它的变焦；视角补间进行中不动放宽量，补间结束后再慢慢放宽（收窄快一些）
       let widen = this.fovWiden;
       if (this.fov.settled) {
-        widen = !this.observing && span > baseHalf * 1.45 ? overhead * (Math.min(span / 1.45, baseHalf + THREE.MathUtils.degToRad(12.5)) - baseHalf) : 0;
+        widen = !this.observing && span > baseHalf * 1.45 ? overhead * (Math.min(span / 1.45, baseHalf + THREE.MathUtils.degToRad(12.5 + 6 * closeFraming)) - baseHalf) : 0;
       }
-      // 室外墙根是一转镜头就挤到墙前（不像楼梯是慢慢走进去），放宽要快一些，不然靴子要两秒多才回到画面里
-      const rate = widen > this.fovWiden ? FOV_WIDEN_RISE * (1 + 2 * closeFraming) : FOV_WIDEN_RATE;
+      // 室外墙根是一转镜头就挤到墙前（不像楼梯是慢慢走进去，相机距离也是一帧拉近），放宽跟着几乎一帧到位，不然靴子要一秒才回到画面里；
+      // 那里平视时人整个竖着装不下 +25°，再多给 12°
+      const rate = widen > this.fovWiden ? FOV_WIDEN_RISE + 28 * closeFraming : FOV_WIDEN_RATE;
       this.fovWiden += (widen - this.fovWiden) * (1 - Math.exp(-rate * dt));
       const halfFov = baseHalf + this.fovWiden;
       this.live.fov = THREE.MathUtils.radToDeg(halfFov * 2);
