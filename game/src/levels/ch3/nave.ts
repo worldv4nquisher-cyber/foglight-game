@@ -195,6 +195,7 @@ export class NavePuzzles {
 
 export interface NaveColliders {
   readonly bargeDeck: Collider;
+  readonly bargeHull: Collider;
   readonly pierStop: Collider;
   readonly waveGate: Collider;
   sync(puzzles: NavePuzzles): void;
@@ -211,6 +212,11 @@ function boxCollider(physics: PhysicsSystem, center: Point, size: Point): Collid
 export function addNaveColliders(physics: PhysicsSystem): NaveColliders {
   // Walkable floating barge deck at Mid Tide when docked in the skylight slot (y = 2.00 flush with pier)
   const bargeDeck = boxCollider(physics, [0, 1.82, BARGE_SLOT_Z], [3.4, 0.36, 4.8]);
+  // Solid grounded barge hull collider at Low Tide (follows bargeZ dynamically as the barge is pushed)
+  const bargeHullMesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.3, 4.7));
+  bargeHullMesh.position.set(0, 0.67, BARGE_START_Z);
+  bargeHullMesh.updateMatrixWorld(true);
+  const bargeHull = physics.addMesh(bargeHullMesh, { dynamic: true, name: 'ch3-barge-hull' });
   // Safety bar across the end of the east boarding pier whenever the barge is not docked at Mid Tide
   const pierStop = boxCollider(physics, [1.65, 2.55, BARGE_SLOT_Z], [0.24, 1.2, 2.6]);
   // Heavy stone Wave-Lock Gate blocking the north cliff stairs until the light-lock activates
@@ -227,9 +233,12 @@ export function addNaveColliders(physics: PhysicsSystem): NaveColliders {
     bargeNorth.enabled = boardable;
     bargeSouth.enabled = boardable;
     bargeWest.enabled = boardable;
+    bargeHullMesh.position.set(0, p.bargeDeckY - 0.35, p.bargeZ);
+    bargeHullMesh.updateMatrixWorld(true);
+    bargeHull.enabled = !boardable;
     pierStop.enabled = !boardable;
     waveGate.enabled = !p.gateOpen;
   };
 
-  return { bargeDeck, pierStop, waveGate, sync };
+  return { bargeDeck, bargeHull, pierStop, waveGate, sync };
 }
