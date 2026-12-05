@@ -70,9 +70,9 @@ function addBell(w: Whitebox, parent: THREE.Group, pos: Point, scale: number, ti
   w.box(g, [0, 0.1 * scale, 0], [0.9 * scale, 0.24 * scale, 0.35 * scale], BEAM);
 }
 
-function buildRingReef(w: Whitebox, playableS1: boolean): void {
+function buildRingReef(w: Whitebox, omitFlatWater: boolean): void {
   const g = w.root;
-  if (!playableS1) {
+  if (!omitFlatWater) {
     const water = new THREE.PlaneGeometry(760, 760);
     water.rotateX(-Math.PI / 2);
     w.shape(g, water, SEA, [0, 0, -45]);
@@ -275,7 +275,7 @@ function buildS1SunkenNave(w: Whitebox, playableS1: boolean): void {
   }
 }
 
-function buildS2BellTerrace(w: Whitebox): void {
+function buildS2BellTerrace(w: Whitebox, playableS2: boolean): void {
   const g = w.root;
   const Y = 11.0;
 
@@ -312,22 +312,28 @@ function buildS2BellTerrace(w: Whitebox): void {
   w.box(g, [hx, Y + 3.9, hz], [5.4, 0.5, 6.2], IRON);
   // Desk & keeper's logbook placeholder inside
   w.box(g, [hx - 1.2, Y + 0.45, hz], [1.0, 0.9, 1.8], TIMBER, true);
-  w.box(g, [hx - 1.1, Y + 0.96, hz], [0.42, 0.08, 0.55], AMBER_MARK);
+  if (!playableS2) {
+    w.box(g, [hx - 1.1, Y + 0.96, hz], [0.42, 0.08, 0.55], AMBER_MARK);
+  }
 
   // Bell 1 (East Cliff High-Tone Bell + Stone Acoustic Hood) at (14.5, 11.0, -52.5)
   w.box(g, [14.5, Y + 0.45, -52.5], [3.2, 0.9, 3.2], STONE, true);
   for (const s of [-1, 1]) w.box(g, [14.5, Y + 2.5, -52.5 + s * 1.1], [0.45, 3.8, 0.45], STONE_DARK, true);
   w.box(g, [14.5, Y + 4.3, -52.5], [0.7, 0.45, 2.8], STONE);
-  // Acoustic parabolic stone hood behind bell (facing NW toward bridge)
-  w.box(g, [15.6, Y + 2.6, -51.8], [0.4, 2.8, 2.6], STONE);
-  addBell(w, g, [14.5, Y + 3.8, -52.5], 0.95);
+  if (!playableS2) {
+    // Acoustic parabolic stone hood behind bell (facing NW toward bridge)
+    w.box(g, [15.6, Y + 2.6, -51.8], [0.4, 2.8, 2.6], STONE);
+    addBell(w, g, [14.5, Y + 3.8, -52.5], 0.95);
+  }
 
   // Bell 2 (West Bastion Mid-Tone Bell + Stone Acoustic Hood) at (-13.5, 11.0, -59.5)
   w.box(g, [-13.5, Y + 0.45, -59.5], [3.4, 0.9, 3.4], STONE, true);
   for (const s of [-1, 1]) w.box(g, [-13.5 + s * 1.2, Y + 2.7, -59.5], [0.48, 4.2, 0.48], STONE_DARK, true);
   w.box(g, [-13.5, Y + 4.7, -59.5], [3.0, 0.48, 0.7], STONE);
-  w.box(g, [-14.7, Y + 2.8, -58.6], [0.4, 3.0, 2.6], STONE);
-  addBell(w, g, [-13.5, Y + 4.2, -59.5], 1.15);
+  if (!playableS2) {
+    w.box(g, [-14.7, Y + 2.8, -58.6], [0.4, 3.0, 2.6], STONE);
+    addBell(w, g, [-13.5, Y + 4.2, -59.5], 1.15);
+  }
 
   // Bell 3 (Lower Tidal Alcove Bass Bell) — descend stair from (12, 11.0, -62) to (12, 6.0, -70)
   w.stairs(g, [12.0, 6.0, -69.5], [12.0, Y, -62.0], 3.0, WALK);
@@ -339,7 +345,9 @@ function buildS2BellTerrace(w: Whitebox): void {
   // Tidal stone niche framing the bass bell
   for (const s of [-1, 1]) w.box(g, [12.0 + s * 1.8, 8.6, -73.0], [0.7, 5.2, 1.4], STONE_DARK, true);
   w.box(g, [12.0, 11.1, -73.0], [4.4, 0.7, 1.6], STONE);
-  addBell(w, g, [12.0, 10.4, -73.0], 1.55);
+  if (!playableS2) {
+    addBell(w, g, [12.0, 10.4, -73.0], 1.55);
+  }
 
   // North Center: Lookout Pavilion (望海亭) & Broken Sea Bridge Abutment
   w.floor(g, [0, Y, -63.0], 5.0, 3.0, WALK);
@@ -351,7 +359,9 @@ function buildS2BellTerrace(w: Whitebox): void {
   w.box(g, [0, Y + 4.3, -60.7], [5.0, 0.45, 4.2], STONE_DARK);
   w.rail(g, [-2.4, Y, -62.0], [-2.4, Y, -64.4], BEAM);
   w.rail(g, [2.4, Y, -62.0], [2.4, Y, -64.4], BEAM);
-  w.rail(g, [-2.4, Y, -64.4], [2.4, Y, -64.4], BEAM);
+  if (!playableS2) {
+    w.rail(g, [-2.4, Y, -64.4], [2.4, Y, -64.4], BEAM);
+  }
 
   // Broken bridge piers peeking out of the sea chasm (z = -67..-75)
   for (const pz of [-68.0, -73.5]) {
@@ -364,7 +374,7 @@ function buildS2BellTerrace(w: Whitebox): void {
   w.beam(g, [-0.9, Y - 0.1, -77.0], [-1.1, Y - 1.0, -75.3], 0.24, TIMBER);
 }
 
-function buildS3BellTowerLighthouse(w: Whitebox): void {
+function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean): void {
   const g = w.root;
   const cx = TOWER_CENTER.x;
   const Y0 = TOWER_CENTER.baseY; // 11.0
@@ -381,7 +391,9 @@ function buildS3BellTowerLighthouse(w: Whitebox): void {
   w.box(g, [cx, 5.2, -88.5], [19.0, 11.2, 24.5], CLIFF);
 
   // Approach bridge landing railings
-  w.rail(g, [-3.1, Y0, -77.0], [3.1, Y0, -77.0], BEAM);
+  if (!playableS2) {
+    w.rail(g, [-3.1, Y0, -77.0], [3.1, Y0, -77.0], BEAM);
+  }
   w.rail(g, [-3.1, Y0, -77.0], [-3.1, Y0, -84.2], BEAM);
   w.rail(g, [3.1, Y0, -77.0], [3.1, Y0, -84.2], BEAM);
   // Headland perimeter railings around tower base
@@ -502,12 +514,16 @@ function buildS3BellTowerLighthouse(w: Whitebox): void {
   w.box(g, [cx - 0.6, Y3 + 8.1, cz], [0.16, 1.6, 0.16], IRON);
 }
 
-export function buildChapelIsland(physics: PhysicsSystem, playableS1 = false): THREE.Group {
+export function buildChapelIsland(
+  physics: PhysicsSystem,
+  playableS1 = false,
+  playableS2 = false,
+): THREE.Group {
   const w = new Whitebox(physics);
-  buildRingReef(w, playableS1);
+  buildRingReef(w, playableS1 || playableS2);
   buildS1SunkenNave(w, playableS1);
-  buildS2BellTerrace(w);
-  buildS3BellTowerLighthouse(w);
+  buildS2BellTerrace(w, playableS2);
+  buildS3BellTowerLighthouse(w, playableS2);
   w.finish();
   return w.root;
 }
