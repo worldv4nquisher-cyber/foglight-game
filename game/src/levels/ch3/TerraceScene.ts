@@ -8,6 +8,7 @@ import { EntityManager } from '@/entities/EntityManager';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
+import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
 import { buildChapelIsland } from './chapel';
@@ -46,7 +47,7 @@ const AMBIENT = [
 
 export class TerraceScene extends BaseScene {
   readonly name: string;
-  override savePoint = null;
+  override savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null;
   override usePostFX = true;
   override atmosphere = {
     ...ATMOSPHERE_PRESETS['overcast-after-rain'],
@@ -76,10 +77,12 @@ export class TerraceScene extends BaseScene {
     view: string | null,
     private readonly puzzles: TerracePuzzles,
     private readonly travel: Ch3Travel,
-    sceneName = 'ch3-whitebox-s2',
+    sceneName = 'ch3-terrace',
+    savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null = { chapterId: 'ch3', sceneId: 'ch3-s2', chapterComplete: false },
   ) {
     super(game);
     this.name = sceneName;
+    this.savePoint = view ? null : savePoint;
     this.shot = view ? VIEWS.s2[view] : undefined;
 
     const spawn = v(STAGES.s2.spawn);
@@ -137,10 +140,13 @@ export class TerraceScene extends BaseScene {
       this.game.ui.hud.toast(t('ch1.common.tide_return'));
     };
 
-    for (const [key, vol] of AMBIENT) {
-      if (!this.game.assets.has(key)) continue;
-      const buffer = this.game.assets.getAudio(key);
-      if (buffer) this.game.audio.startLoop(key, { buffer, volume: vol });
+    if (!this.shot) {
+      switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
+      for (const [key, vol] of AMBIENT) {
+        if (!this.game.assets.has(key)) continue;
+        const buffer = this.game.assets.getAudio(key);
+        if (buffer) this.game.audio.startLoop(key, { buffer, volume: vol });
+      }
     }
 
     this.game.ui.hud.show();
@@ -543,9 +549,13 @@ export class TerraceScene extends BaseScene {
     this.game.ui.hud.setPrompt(null);
     this.game.ui.hud.setPuzzleBar(null);
     this.game.ui.hud.hide();
-    this.game.ui.fade.set(0);
-    for (const root of this.entities.clear()) disposeObject3D(root);
+    if (!this.leaving) this.game.ui.fade.set(0);
+    for (const root of this.entities.clear()) disposeObject3D(root, { keep: this.game.assets.sharedResources() });
     this.physics.clear();
+    const loaded = new Set(this.game.assets.loadedGroups);
+    for (const e of TERRACE_ART_ENTRIES) {
+      if (e.group !== 'common' && !loaded.has(e.group)) this.game.assets.unload(e.key);
+    }
   }
 
   private positionCamera(dt: number): void {

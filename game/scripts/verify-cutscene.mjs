@@ -39,6 +39,16 @@ import {
   ch2FogOpenAt,
   ch2RelayProgressAt,
 } from '@/content/cutscenes/ch2Ending';
+import {
+  CH3_ENDING_CUE_LIST,
+  CH3_ENDING_SUBTITLES,
+  CH3_ENDING_T,
+  ch3FadeAt,
+  ch3FogOpenAt,
+  ch3GhostOpacityAt,
+  ch3NorthTowerAt,
+  ch3SouthLightsAt,
+} from '@/content/cutscenes/ch3Ending';
 import { CameraFollowSystem, CameraTrack } from '@/systems/CameraFollowSystem';
 import { InputManager } from '@/systems/input/InputManager';
 
@@ -536,6 +546,29 @@ function makePlayer(src, extra = {}) {
   assert.equal(ch2FadeAt(CH2_ENDING_T.fadeOut), 0);
   assert.equal(ch2FadeAt(CH2_ENDING_T.black), 1);
   out.push('第二章结尾时间轴：4 句字幕 / 雾散 / 镜巷接力 / 远塔回灯 / 黑场曲线 ✓');
+}
+
+{
+  for (let i = 1; i < CH3_ENDING_CUE_LIST.length; i++) {
+    assert.ok(CH3_ENDING_CUE_LIST[i][1] > CH3_ENDING_CUE_LIST[i - 1][1], '第三章结尾 cue 时间应严格递增');
+  }
+  assert.equal(CH3_ENDING_SUBTITLES.length, 3);
+  for (const cue of CH3_ENDING_SUBTITLES) {
+    assert.ok(text(cue.id).length > 0, `第三章结尾字幕 ${cue.id} 存在`);
+    assert.ok(cue.at + cue.duration <= CH3_ENDING_T.fadeOut + 0.8, `${cue.id} 应在黑场前收尾`);
+  }
+  assert.equal(ch3FogOpenAt(0), 0);
+  assert.equal(ch3FogOpenAt(CH3_ENDING_T.fogOpenFull), 1);
+  assert.equal(ch3GhostOpacityAt(0), 0);
+  assert.ok(ch3GhostOpacityAt(CH3_ENDING_T.ghostPeak) > 0.9, '沉廊虚影峰值可见');
+  assert.equal(ch3GhostOpacityAt(CH3_ENDING_T.ghostEnd), 0);
+  assert.equal(ch3SouthLightsAt(CH3_ENDING_T.threeLights), 0);
+  assert.equal(ch3SouthLightsAt(CH3_ENDING_T.threeLights + 3), 1);
+  assert.equal(ch3NorthTowerAt(CH3_ENDING_T.northIce), 0);
+  assert.equal(ch3NorthTowerAt(CH3_ENDING_T.northIce + 4), 1);
+  assert.equal(ch3FadeAt(CH3_ENDING_T.fadeOut), 0);
+  assert.equal(ch3FadeAt(CH3_ENDING_T.black), 1);
+  out.push('第三章结尾时间轴：3 句字幕 / 雾散 / 沉廊虚影 / 三灯相望 / 北方冰塔 / 黑场曲线 ✓');
 }
 
 console.log(`verify-cutscene：\n  ${out.join('\n  ')}`);

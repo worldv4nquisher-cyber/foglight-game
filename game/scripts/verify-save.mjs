@@ -186,6 +186,23 @@ test('跨章存档边界：ch1 完成 → 进入 ch2-s1 清除 chapterComplete �
   reloaded.save({ chapterId: 'ch2', sceneId: 'end', chapterComplete: true });
   assert.equal(reloaded.lastSave.chapterId, 'ch2');
   assert.equal(reloaded.lastSave.chapterComplete, true);
+  reloaded.tick(20);
+  reloaded.addHintUsed();
+  reloaded.save({ chapterId: 'ch3', sceneId: 'ch3-s1', chapterComplete: false });
+  assert.equal(reloaded.lastSave.chapterId, 'ch3');
+  assert.equal(reloaded.lastSave.sceneId, 'ch3-s1');
+  assert.equal(reloaded.lastSave.chapterComplete, false);
+  assert.equal(reloaded.lastSave.playTimeSec, 0);
+  assert.equal(reloaded.lastSave.hintsUsed, 0);
+  reloaded.save({ chapterId: 'ch3', sceneId: 'ch3-s2', chapterComplete: false });
+  const reloadedCh3 = new SaveSystem(st);
+  const loadedCh3 = reloadedCh3.continueGame();
+  assert.equal(loadedCh3.chapterId, 'ch3');
+  assert.equal(loadedCh3.sceneId, 'ch3-s2');
+  assert.equal(loadedCh3.chapterComplete, false);
+  reloadedCh3.save({ chapterId: 'ch3', sceneId: 'end', chapterComplete: true });
+  assert.equal(reloadedCh3.lastSave.chapterId, 'ch3');
+  assert.equal(reloadedCh3.lastSave.chapterComplete, true);
 });
 
 test('游玩时间：每满 10 秒加 10 秒，存档时写入，继续后接着累计', () => {

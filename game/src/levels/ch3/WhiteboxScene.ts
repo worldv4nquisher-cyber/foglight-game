@@ -21,8 +21,8 @@ export async function openWhitebox(game: Game, stage: Stage, view: string | null
     void game.scenes.change(nameFor(next));
   };
   game.scenes
-    .register(nameFor('s1'), (g) => new NaveScene(g, stage === 's1' ? view : null, nave, travel, nameFor('s1')))
-    .register(nameFor('s2'), (g) => new TerraceScene(g, stage === 's2' ? view : null, terrace, travel, nameFor('s2')))
-    .register(nameFor('s3'), (g) => new BellTowerScene(g, stage === 's3' ? view : null, tower, travel, nameFor('s3')));
+    .register(nameFor('s1'), (g) => new NaveScene(g, stage === 's1' ? view : null, nave, travel, nameFor('s1'), null))
+    .register(nameFor('s2'), (g) => new TerraceScene(g, stage === 's2' ? view : null, terrace, travel, nameFor('s2'), null))
+    .register(nameFor('s3'), (g) => new BellTowerScene(g, stage === 's3' ? view : null, tower, travel, nameFor('s3'), null));
   await game.scenes.change(nameFor(stage));
 }

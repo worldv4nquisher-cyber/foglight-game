@@ -8,6 +8,7 @@ import { EntityManager } from '@/entities/EntityManager';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
+import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
 import { buildChapelIsland } from './chapel';
@@ -49,7 +50,7 @@ const AMBIENT = [
 
 export class NaveScene extends BaseScene {
   readonly name: string;
-  override savePoint = null;
+  override savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null;
   override usePostFX = true;
   override atmosphere = {
     ...ATMOSPHERE_PRESETS['overcast-after-rain'],
@@ -77,10 +78,12 @@ export class NaveScene extends BaseScene {
     view: string | null,
     private readonly puzzles: NavePuzzles,
     private readonly travel: Ch3Travel,
-    sceneName = 'ch3-whitebox-s1',
+    sceneName = 'ch3-nave',
+    savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null = { chapterId: 'ch3', sceneId: 'ch3-s1', chapterComplete: false },
   ) {
     super(game);
     this.name = sceneName;
+    this.savePoint = view ? null : savePoint;
     this.shot = view ? VIEWS.s1[view] : undefined;
     this.follow = new CameraFollowSystem(this.camera, game.input, {
       physics: this.physics,
@@ -140,10 +143,13 @@ export class NaveScene extends BaseScene {
     this.physics.killY = -1.6;
     this.physics.onFallOut = () => void this.rig.controller.teleportTo(v(CLOISTER_SAFE));
 
-    for (const [key, vol] of AMBIENT) {
-      if (!this.game.assets.has(key)) continue;
-      const buffer = this.game.assets.getAudio(key);
-      if (buffer) this.game.audio.startLoop(key, { buffer, volume: vol });
+    if (!this.shot) {
+      switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
+      for (const [key, vol] of AMBIENT) {
+        if (!this.game.assets.has(key)) continue;
+        const buffer = this.game.assets.getAudio(key);
+        if (buffer) this.game.audio.startLoop(key, { buffer, volume: vol });
+      }
     }
 
     this.game.ui.hud.show();
@@ -461,7 +467,11 @@ export class NaveScene extends BaseScene {
     this.game.ui.hud.setPuzzleBar(null);
     this.game.ui.hud.hide();
     if (!this.leaving) this.game.ui.fade.set(0);
-    for (const root of this.entities.clear()) disposeObject3D(root);
+    for (const root of this.entities.clear()) disposeObject3D(root, { keep: this.game.assets.sharedResources() });
     this.physics.clear();
+    const loaded = new Set(this.game.assets.loadedGroups);
+    for (const e of NAVE_ART_ENTRIES) {
+      if (e.group !== 'common' && !loaded.has(e.group)) this.game.assets.unload(e.key);
+    }
   }
 }

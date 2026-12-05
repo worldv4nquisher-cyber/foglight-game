@@ -230,7 +230,7 @@ export class ChapterEndScene extends MenuScene {
 
 /**
  * 第二章结束页场景：复用灯已点亮的雨中灯塔背景，存档写 chapterId = 'ch2'、chapterComplete = true；
- * 提供「制作人员」与「返回主菜单」。
+ * 可继续前往第三章「沉钟屿」或返回主菜单。
  */
 export class Ch2EndScene extends ChapterEndScene {
   override readonly name = 'ch2-end';
@@ -240,6 +240,23 @@ export class Ch2EndScene extends ChapterEndScene {
     this.game.ui.hud.hide();
     const s = this.game.save.lastSave;
     this.game.ui.chapterEnd.show({ playTimeSec: s?.playTimeSec ?? this.game.save.playTimeSec, hintsUsed: s?.hintsUsed ?? 0, chapter: 'ch2' });
+  }
+
+  protected override onBack(): void {}
+}
+
+/**
+ * 第三章结束页场景：复用灯已点亮的雨中灯塔背景，存档写 chapterId = 'ch3'、chapterComplete = true；
+ * 提供「制作名单」与「返回主菜单」。
+ */
+export class Ch3EndScene extends ChapterEndScene {
+  override readonly name = 'ch3-end';
+  override savePoint = { chapterId: 'ch3', sceneId: 'end', chapterComplete: true };
+
+  protected override showUi(): void {
+    this.game.ui.hud.hide();
+    const s = this.game.save.lastSave;
+    this.game.ui.chapterEnd.show({ playTimeSec: s?.playTimeSec ?? this.game.save.playTimeSec, hintsUsed: s?.hintsUsed ?? 0, chapter: 'ch3' });
   }
 
   protected override onBack(): void {

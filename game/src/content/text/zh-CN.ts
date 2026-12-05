@@ -1,5 +1,5 @@
 // 自动生成：node scripts/import-text.mjs（来源 docs/gdd/text-ch1.json），不要手改。
-// 章节 ch1 · zh-CN · v1 · 293 条
+// 章节 ch1 · zh-CN · v1 · 300 条
 
 export const TEXT_ZH_CN = {
   "ch1.common.journal_updated": "日志已更新",
@@ -197,6 +197,9 @@ export const TEXT_ZH_CN = {
   "ch2.s3.toast.ignited": "两道光合入灯芯 · 礁柱灯塔已亮",
   "ch2.s3.winch.bar": "Q / E 增减配重 · 空格 试闸 · Tab 返回 · R 重置 · H 线索",
   "ch2.s3.winch.prompt": "绞盘制动 · 铁坨 {load} / {limit} · {gauge}",
+  "ch3.outro.even_if_empty": "就算海那头什么都没有了，我也要把它们点亮。",
+  "ch3.outro.last_few": "……还有最后几座。",
+  "ch3.outro.lit": "灯亮了。",
   "ui.boot.headphones": "建议佩戴耳机",
   "ui.boot.loading": "正在加载",
   "ui.boot.loading_scene": "正在前往",
@@ -207,6 +210,7 @@ export const TEXT_ZH_CN = {
   "ui.common.on": "开",
   "ui.credits.body": "雾灯　第一章 · 归岸\n\n制作人　{producer}\n策划　{designer}\n美术　{artist}\n程序　{programmer}\n音效与配乐　{audio}\n\n字体　思源宋体　思源黑体（SIL OFL 1.1）\n素材来源见 art/CREDITS.md 与 audio/CREDITS.md\n\n谢谢你来过这座岛。",
   "ui.credits.body.ch2": "雾灯　第二章 · 裂湾村\n\n制作人　{producer}\n策划　{designer}\n美术　{artist}\n程序　{programmer}\n音效与配乐　{audio}\n\n字体　思源宋体　思源黑体（SIL OFL 1.1）\n素材来源见 art/CREDITS.md 与 audio/CREDITS.md\n\n谢谢你点亮裂湾村的灯。",
+  "ui.credits.body.ch3": "雾灯　第三章 · 沉钟屿\n\n制作人　{producer}\n策划　{designer}\n美术　{artist}\n程序　{programmer}\n音效与配乐　{audio}\n\n字体　思源宋体　思源黑体（SIL OFL 1.1）\n素材来源见 art/CREDITS.md 与 audio/CREDITS.md\n\n谢谢你点亮沉钟屿的灯。",
   "ui.doc_title.ignition_note": "灯室里的纸",
   "ui.doc_title.journal": "父亲的日志",
   "ui.doc_title.logbook": "值班簿",
@@ -217,6 +221,9 @@ export const TEXT_ZH_CN = {
   "ui.doc_title.xi_note": "我留下的纸条",
   "ui.end.ch1_next": "下一章：第二章 · 裂湾村",
   "ui.end.ch2_chapter": "第二章 · 裂湾村",
+  "ui.end.ch2_next": "下一章：第三章 · 沉钟屿",
+  "ui.end.ch2_next_chapter": "继续前往第三章",
+  "ui.end.ch3_chapter": "第三章 · 沉钟屿",
   "ui.end.chapter": "第一章 · 归岸",
   "ui.end.credits": "制作名单",
   "ui.end.hints": "使用提示　{count} 次",
@@ -502,6 +509,9 @@ export const TEXT_META: Record<keyof typeof TEXT_ZH_CN, TextMeta> = {
   "ch2.s3.toast.ignited": {"type":"ui","speaker":"none"},
   "ch2.s3.winch.bar": {"type":"ui","speaker":"none"},
   "ch2.s3.winch.prompt": {"type":"prompt","speaker":"none"},
+  "ch3.outro.even_if_empty": {"type":"subtitle","speaker":"xi"},
+  "ch3.outro.last_few": {"type":"subtitle","speaker":"xi"},
+  "ch3.outro.lit": {"type":"subtitle","speaker":"xi"},
   "ui.boot.headphones": {"type":"ui","speaker":"system"},
   "ui.boot.loading": {"type":"ui","speaker":"system"},
   "ui.boot.loading_scene": {"type":"ui","speaker":"system"},
@@ -512,6 +522,7 @@ export const TEXT_META: Record<keyof typeof TEXT_ZH_CN, TextMeta> = {
   "ui.common.on": {"type":"ui","speaker":"system"},
   "ui.credits.body": {"type":"ui","speaker":"system"},
   "ui.credits.body.ch2": {"type":"ui","speaker":"system"},
+  "ui.credits.body.ch3": {"type":"ui","speaker":"system"},
   "ui.doc_title.ignition_note": {"type":"ui","speaker":"system"},
   "ui.doc_title.journal": {"type":"ui","speaker":"system"},
   "ui.doc_title.logbook": {"type":"ui","speaker":"system"},
@@ -522,6 +533,9 @@ export const TEXT_META: Record<keyof typeof TEXT_ZH_CN, TextMeta> = {
   "ui.doc_title.xi_note": {"type":"ui","speaker":"system"},
   "ui.end.ch1_next": {"type":"ui","speaker":"none"},
   "ui.end.ch2_chapter": {"type":"ui","speaker":"none"},
+  "ui.end.ch2_next": {"type":"ui","speaker":"none"},
+  "ui.end.ch2_next_chapter": {"type":"ui","speaker":"none"},
+  "ui.end.ch3_chapter": {"type":"ui","speaker":"none"},
   "ui.end.chapter": {"type":"ui","speaker":"system"},
   "ui.end.credits": {"type":"ui","speaker":"none"},
   "ui.end.hints": {"type":"ui","speaker":"system"},

@@ -13,9 +13,12 @@ import { S3Scene } from '@/levels/s3/S3Scene';
 import { HarbourScene } from '@/levels/ch2/HarbourScene';
 import { MirrorAlleyScene } from '@/levels/ch2/MirrorAlleyScene';
 import { LighthouseScene } from '@/levels/ch2/LighthouseScene';
+import { NaveScene } from '@/levels/ch3/NaveScene';
+import { TerraceScene } from '@/levels/ch3/TerraceScene';
+import { BellTowerScene } from '@/levels/ch3/BellTowerScene';
 import { QUAY_START } from '@/levels/ch2/harbour';
 import { STAGES } from '@/levels/ch2/layout';
-import { Ch2EndScene, ChapterEndScene, MenuScene } from '@/scenes/MenuScene';
+import { Ch2EndScene, Ch3EndScene, ChapterEndScene, MenuScene } from '@/scenes/MenuScene';
 import { TestbedScene } from '@/scenes/TestbedScene';
 import { installPerfSpot } from '@/debug/perfSpot';
 import { installQaHooks } from '@/debug/qaHooks';
@@ -55,6 +58,7 @@ function bootstrap(): void {
     .register('menu', (g) => new MenuScene(g))
     .register('chapter-end', (g) => new ChapterEndScene(g))
     .register('ch2-end', (g) => new Ch2EndScene(g))
+    .register('ch3-end', (g) => new Ch3EndScene(g))
     // 第一章三个场景（v0.1-010）：S1 → S2 → S3，出口触发黑场切换（GameFlow.goToLevel）
     .register('s1-ebb-shore', (g) => new S1Scene(g))
     .register('s2-keeper-house', (g) => new S2Scene(g))
@@ -63,6 +67,10 @@ function bootstrap(): void {
     .register('ch2-harbour', (g) => new HarbourScene(g, null, g.flow.takeCh2Arrival() ?? QUAY_START, g.flow.ch2State.harbour, (next, spawn) => g.flow.travelCh2(next, spawn)))
     .register('ch2-mirror-alley', (g) => new MirrorAlleyScene(g, null, g.flow.takeCh2Arrival() ?? STAGES.s2.spawn, g.flow.ch2State.relay, (next, spawn) => g.flow.travelCh2(next, spawn)))
     .register('ch2-lighthouse', (g) => new LighthouseScene(g, null, g.flow.ch2State.cable, g.flow.ch2State.prism, (next, spawn) => g.flow.travelCh2(next, spawn)))
+    // 第三章三个场景（沉钟屿）：沉廊泊口 → 听钟坪与沉碑廊 → 沉钟灯塔 → 结尾演出 → 第三章结束页
+    .register('ch3-nave', (g) => new NaveScene(g, null, g.flow.ch3State.nave, (next) => g.flow.travelCh3(next)))
+    .register('ch3-terrace', (g) => new TerraceScene(g, null, g.flow.ch3State.terrace, (next) => g.flow.travelCh3(next)))
+    .register('ch3-bell-tower', (g) => new BellTowerScene(g, null, g.flow.ch3State.tower, (next) => g.flow.travelCh3(next)))
     // 沙盒（v0.1 demo 岛：?scene=sandbox，开发服务器，或测试构建加 ?debug=1；batch26 起生产构建进不去）
     .register('sandbox', (g) => new SandboxScene(g))
     .register('testbed', (g) => new TestbedScene(g));

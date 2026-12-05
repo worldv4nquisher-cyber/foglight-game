@@ -4,6 +4,7 @@ import { LEVEL_GROUPS, type AssetGroup } from '@/assets/manifest';
 import { autostartQuery, debugEnabled, sceneParam } from '@/config/debug';
 import { LEVELS, LEVEL_LIST, isLevelId, levelByScene, levelForSave, type LevelDef, type LevelId, type LevelSceneName } from '@/scenes/levels';
 import { Ch2State, type Ch2Stage } from '@/levels/ch2/ch2State';
+import { Ch3State, type Ch3Stage } from '@/levels/ch3/ch3State';
 import type { Point } from '@/levels/ch2/layout';
 
 /** 可玩场景：第一章三个场景 + 测试场地 + 沙盒（dev 用的 demo 岛） */
@@ -82,6 +83,8 @@ export class GameFlow {
   bootStartMs: number | null = null;
   /** 第二章三场景共享的谜题状态 */
   readonly ch2State = new Ch2State();
+  /** 第三章三场景共享的谜题状态 */
+  readonly ch3State = new Ch3State();
   private ch2Arrival: Point | null = null;
   private entry: string | null = null;
   private opening = false;
@@ -112,10 +115,12 @@ export class GameFlow {
       this.startLoading('sandbox');
     } else if (scene && isLevelId(scene) && debugEnabled) {
       // 直接进某个场景（开发服务器或 ?debug=1）：进场即在该场景入口存档
-      const chapter = scene.startsWith('ch2-') ? 'ch2' : 'ch1';
+      const chapter = scene.startsWith('ch3-') ? 'ch3' : scene.startsWith('ch2-') ? 'ch2' : 'ch1';
       if (scene === 'ch2-s1' || scene === 'ch2-s2' || scene === 'ch2-s3') {
         this.ch2State.resetFor(scene.slice(4) as Ch2Stage);
         this.ch2Arrival = null;
+      } else if (scene === 'ch3-s1' || scene === 'ch3-s2' || scene === 'ch3-s3') {
+        this.ch3State.resetFor(scene.slice(4) as Ch3Stage);
       }
       if (!this.game.save.continueGame()) this.game.save.newGame(chapter, scene);
       this.startLoading(LEVELS[scene].scene);
@@ -137,6 +142,7 @@ export class GameFlow {
     this.game.narrative.resetMemory();
     this.ch2State.resetFor('s1');
     this.ch2Arrival = null;
+    this.ch3State.resetFor('s1');
     this.startLoading('s1-ebb-shore', true);
   }
 
@@ -153,11 +159,14 @@ export class GameFlow {
     this.game.narrative.resetMemory();
     if (data.chapterComplete) {
       this.holdMenu();
-      void this.game.scenes.change(data.chapterId === 'ch2' ? 'ch2-end' : 'chapter-end');
+      const endScene = data.chapterId === 'ch3' ? 'ch3-end' : data.chapterId === 'ch2' ? 'ch2-end' : 'chapter-end';
+      void this.game.scenes.change(endScene);
     } else {
       if (data.sceneId === 'ch2-s1' || data.sceneId === 'ch2-s2' || data.sceneId === 'ch2-s3') {
         this.ch2State.resetFor(data.sceneId.slice(4) as Ch2Stage);
         this.ch2Arrival = null;
+      } else if (data.sceneId === 'ch3-s1' || data.sceneId === 'ch3-s2' || data.sceneId === 'ch3-s3') {
+        this.ch3State.resetFor(data.sceneId.slice(4) as Ch3Stage);
       }
       this.startLoading(sceneForSave(data.sceneId));
     }
@@ -169,6 +178,17 @@ export class GameFlow {
     this.ch2State.resetFor('s1');
     this.ch2Arrival = null;
     this.startLoading('ch2-harbour');
+  }
+
+  /** 第二章结束页「前往第三章：沉钟屿」：重置第三章状态并加载 ch3-s1 */
+  startChapter3(): void {
+    this.ch3State.resetFor('s1');
+    this.startLoading('ch3-nave');
+  }
+
+  /** 第三章场景间移动（沉廊泊口 ↔ 听钟坪与沉碑廊 ↔ 沉钟灯塔），走统一黑场切换 + 入口存档 */
+  travelCh3(next: Ch3Stage): void {
+    void this.goToLevel(`ch3-${next}`);
   }
 
   /** 第二章场景间移动（鱼港 ↔ 镜巷 ↔ 礁柱灯塔），走统一黑场切换 + 入口存档 */
@@ -202,11 +222,21 @@ export class GameFlow {
     if (f > 0) await this.animateFade(f, 0, TRANSITION.fadeIn);
   }
 
-  /** 第二章礁柱灯塔点亮、结尾演出放完 → 第二章结束页（可看制作人员或回主菜单） */
+  /** 第二章礁柱灯塔点亮、结尾演出放完 → 第二章结束页（可继续进入第三章） */
   async completeChapter2(): Promise<void> {
     this.holdMenu();
     this.game.resume();
     await this.game.scenes.change('ch2-end');
+    this.releaseLevelGroups([]);
+    const f = this.game.ui.fade.opacity;
+    if (f > 0) await this.animateFade(f, 0, TRANSITION.fadeIn);
+  }
+
+  /** 第三章沉钟灯塔点亮、结尾演出放完 → 第三章结束页（可看制作名单或回主菜单） */
+  async completeChapter3(): Promise<void> {
+    this.holdMenu();
+    this.game.resume();
+    await this.game.scenes.change('ch3-end');
     this.releaseLevelGroups([]);
     const f = this.game.ui.fade.opacity;
     if (f > 0) await this.animateFade(f, 0, TRANSITION.fadeIn);

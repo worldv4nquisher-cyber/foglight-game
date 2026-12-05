@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "chapter": "ch3",
+    "locale": "zh-CN",
+    "version": "0.1"
+  },
+  "entries": [
+    { "id": "ui.end.ch2_next", "type": "ui", "speaker": "none" },
+    { "id": "ui.end.ch2_next_chapter", "type": "ui", "speaker": "none" },
+    { "id": "ui.end.ch3_chapter", "type": "ui", "speaker": "none" },
+    { "id": "ui.credits.body.ch3", "type": "ui", "speaker": "system" },
+
+    { "id": "ch3.outro.lit", "type": "subtitle", "speaker": "xi" },
+    { "id": "ch3.outro.last_few", "type": "subtitle", "speaker": "xi" },
+    { "id": "ch3.outro.even_if_empty", "type": "subtitle", "speaker": "xi" }
+  ],
+  "strings": {
+    "ui.end.ch2_next": "下一章：第三章 · 沉钟屿",
+    "ui.end.ch2_next_chapter": "继续前往第三章",
+    "ui.end.ch3_chapter": "第三章 · 沉钟屿",
+    "ui.credits.body.ch3": "雾灯　第三章 · 沉钟屿\n\n制作人　{producer}\n策划　{designer}\n美术　{artist}\n程序　{programmer}\n音效与配乐　{audio}\n\n字体　思源宋体　思源黑体（SIL OFL 1.1）\n素材来源见 art/CREDITS.md 与 audio/CREDITS.md\n\n谢谢你点亮沉钟屿的灯。",
+
+    "ch3.outro.lit": "灯亮了。",
+    "ch3.outro.last_few": "……还有最后几座。",
+    "ch3.outro.even_if_empty": "就算海那头什么都没有了，我也要把它们点亮。"
+  }
+}

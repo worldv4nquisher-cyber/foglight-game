@@ -4,10 +4,10 @@ import { t } from '@/content/text';
 import { formatPlayTime } from './format';
 import { cssUrl } from './uiArt';
 
-export type EndChapter = 'ch1' | 'ch2';
+export type EndChapter = 'ch1' | 'ch2' | 'ch3';
 
 /**
- * 章节结束页（第一章结束后可进入第二章；第二章结束后可查看制作人员或返回主菜单）。
+ * 章节结束页（第一章结束后可进入第二章；第二章结束后可进入第三章；第三章结束后可查看制作人员或返回主菜单）。
  */
 export class ChapterEnd {
   readonly el: HTMLDivElement;
@@ -59,10 +59,16 @@ export class ChapterEnd {
 
   show(stats: { playTimeSec: number; hintsUsed: number; chapter?: EndChapter }): void {
     this.chapter = stats.chapter ?? 'ch1';
-    this.titleEl.textContent = t(this.chapter === 'ch2' ? 'ui.end.ch2_chapter' : 'ui.end.chapter');
-    this.tbcEl.textContent = t(this.chapter === 'ch2' ? 'ui.end.tbc' : 'ui.end.next_chapter');
-    this.primaryBtn.textContent = t(this.chapter === 'ch2' ? 'ui.end.credits' : 'ui.end.ch1_next');
-    this.primaryBtn.dataset.act = this.chapter === 'ch2' ? 'credits' : 'next-chapter';
+    this.titleEl.textContent = t(
+      this.chapter === 'ch3' ? 'ui.end.ch3_chapter' : this.chapter === 'ch2' ? 'ui.end.ch2_chapter' : 'ui.end.chapter',
+    );
+    this.tbcEl.textContent = t(
+      this.chapter === 'ch3' ? 'ui.end.tbc' : this.chapter === 'ch2' ? 'ui.end.ch2_next_chapter' : 'ui.end.next_chapter',
+    );
+    this.primaryBtn.textContent = t(
+      this.chapter === 'ch3' ? 'ui.end.credits' : this.chapter === 'ch2' ? 'ui.end.ch2_next' : 'ui.end.ch1_next',
+    );
+    this.primaryBtn.dataset.act = this.chapter === 'ch3' ? 'credits' : 'next-chapter';
     this.el.querySelector('[data-role="playtime"]')!.textContent = t('ui.end.playtime', { time: formatPlayTime(stats.playTimeSec) });
     this.el.querySelector('[data-role="hints"]')!.textContent = t('ui.end.hints', { count: stats.hintsUsed });
     this.inner.hidden = false;
@@ -81,9 +87,13 @@ export class ChapterEnd {
       this.game.flow.startChapter2();
       return;
     }
+    if (this.chapter === 'ch2') {
+      this.game.flow.startChapter3();
+      return;
+    }
     this.inner.hidden = true;
     this.game.ui.credits.onBack = () => this.closeCredits();
-    this.game.ui.credits.show('ch2');
+    this.game.ui.credits.show('ch3');
   }
 
   /** 030 R4：结尾插画懒加载（common 包里登记、lazy，进结尾才下）；同 key 只下一次 */
