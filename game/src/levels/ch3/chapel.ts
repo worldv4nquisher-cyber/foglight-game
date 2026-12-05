@@ -70,11 +70,13 @@ function addBell(w: Whitebox, parent: THREE.Group, pos: Point, scale: number, ti
   w.box(g, [0, 0.1 * scale, 0], [0.9 * scale, 0.24 * scale, 0.35 * scale], BEAM);
 }
 
-function buildRingReef(w: Whitebox): void {
+function buildRingReef(w: Whitebox, playableS1: boolean): void {
   const g = w.root;
-  const water = new THREE.PlaneGeometry(760, 760);
-  water.rotateX(-Math.PI / 2);
-  w.shape(g, water, SEA, [0, 0, -45]);
+  if (!playableS1) {
+    const water = new THREE.PlaneGeometry(760, 760);
+    water.rotateX(-Math.PI / 2);
+    w.shape(g, water, SEA, [0, 0, -45]);
+  }
 
   // Subtle submerged seabed so lagoon reads shallow and ringed
   const bed = new THREE.CylinderGeometry(28, 32, 0.4, 24);
@@ -110,7 +112,7 @@ function buildRingReef(w: Whitebox): void {
   }
 }
 
-function buildS1SunkenNave(w: Whitebox): void {
+function buildS1SunkenNave(w: Whitebox, playableS1: boolean): void {
   const g = w.root;
 
   // South Sea Arch entrance (z = +14)
@@ -120,14 +122,16 @@ function buildS1SunkenNave(w: Whitebox): void {
   }
   addPointedArch(w, g, 14, 7.6, 11.2, 16.5, 'right');
 
-  // Xi's moored boat at south-east arch
-  const boat = w.group(g);
-  boat.position.set(5.2, 0.15, 9.8);
-  boat.rotation.y = -0.18;
-  w.box(boat, [0, 0.18, 0], [1.4, 0.36, 3.8], TIMBER);
-  for (const s of [-1, 1]) w.box(boat, [s * 0.68, 0.4, 0], [0.14, 0.42, 3.5], BEAM);
-  w.box(boat, [0, 0.5, -0.8], [1.25, 0.1, 0.32], WALK);
-  w.box(boat, [0, 0.5, 0.8], [1.25, 0.1, 0.32], WALK);
+  if (!playableS1) {
+    // Xi's moored boat at south-east arch (whitebox placeholder)
+    const boat = w.group(g);
+    boat.position.set(5.2, 0.15, 9.8);
+    boat.rotation.y = -0.18;
+    w.box(boat, [0, 0.18, 0], [1.4, 0.36, 3.8], TIMBER);
+    for (const s of [-1, 1]) w.box(boat, [s * 0.68, 0.4, 0], [0.14, 0.42, 3.5], BEAM);
+    w.box(boat, [0, 0.5, -0.8], [1.25, 0.1, 0.32], WALK);
+    w.box(boat, [0, 0.5, 0.8], [1.25, 0.1, 0.32], WALK);
+  }
 
   // East Cloister Quay & Covered Walkway (y = 2.0, x = 7.5..12.5, z = +11..-28)
   w.floor(g, [10.0, 2.0, -8.5], 5.2, 39.5, WALK);
@@ -147,12 +151,28 @@ function buildS1SunkenNave(w: Whitebox): void {
   w.rail(g, [7.5, 2.0, 11.0], [12.2, 2.0, 11.0], BEAM);
   w.rail(g, [9.9, 2.0, -28.2], [12.4, 2.0, -28.2], BEAM);
   w.rail(g, [7.5, 2.0, 11.0], [7.5, 2.0, 2.2], BEAM);
-  w.rail(g, [7.5, 2.0, -2.8], [7.5, 2.0, -24.0], BEAM);
+  if (playableS1) {
+    // Leave boarding pier opening at z = -10.8..-13.2 for Mid-Tide barge boarding
+    w.rail(g, [7.5, 2.0, -2.8], [7.5, 2.0, -10.8], BEAM);
+    w.rail(g, [7.5, 2.0, -13.2], [7.5, 2.0, -24.0], BEAM);
+    // Timber boarding pier spur reaching from east cloister (x = 7.5) out to the barge dock (x = 1.65)
+    w.floor(g, [4.6, 2.0, -12.0], 6.0, 2.4, TIMBER);
+    w.box(g, [2.2, 1.0, -11.0], [0.28, 2.0, 0.28], BEAM);
+    w.box(g, [2.2, 1.0, -13.0], [0.28, 2.0, 0.28], BEAM);
+    w.box(g, [5.0, 1.0, -11.0], [0.28, 2.0, 0.28], BEAM);
+    w.box(g, [5.0, 1.0, -13.0], [0.28, 2.0, 0.28], BEAM);
+    w.rail(g, [1.65, 2.0, -10.8], [7.5, 2.0, -10.8], BEAM);
+    w.rail(g, [1.65, 2.0, -13.2], [7.5, 2.0, -13.2], BEAM);
+  } else {
+    w.rail(g, [7.5, 2.0, -2.8], [7.5, 2.0, -24.0], BEAM);
+  }
 
-  // Three-Level Tide Sluice Wheel placeholder on east cloister (x = 8.4, z = 4.2)
+  // Three-Level Tide Sluice Wheel pedestal on east cloister (x = 8.4, z = 4.2)
   w.box(g, [8.4, 2.6, 4.2], [1.1, 1.2, 1.1], STONE_DARK, true);
-  const wheel = new THREE.TorusGeometry(0.55, 0.08, 8, 16);
-  w.shape(g, wheel, BRONZE_LIT, [8.4, 3.45, 4.2]);
+  if (!playableS1) {
+    const wheel = new THREE.TorusGeometry(0.55, 0.08, 8, 16);
+    w.shape(g, wheel, BRONZE_LIT, [8.4, 3.45, 4.2]);
+  }
   // 3 tide level marks on sluice pillar
   for (let i = 0; i < 3; i++) {
     w.box(g, [7.84, 2.3 + i * 0.32, 4.2], [0.06, 0.07, 0.42], WHITE_MARK);
@@ -185,50 +205,55 @@ function buildS1SunkenNave(w: Whitebox): void {
     addPointedArch(w, g, z, 6.8, 12.2, 17.8, archBreaks[i]!);
   }
 
-  // Central stone rail track + Flat-Bottom Repair Barge carrying copper mirror (占位)
+  // Central stone rail track
   for (const tx of [-1.45, 1.45]) {
     w.box(g, [tx, 0.42, -11.0], [0.22, 0.14, 24.0], STONE_DARK);
   }
-  const barge = w.group(g);
-  barge.position.set(0, 0.42, -7.5);
-  w.box(barge, [0, 0.28, 0], [2.8, 0.56, 4.6], TIMBER, true);
-  w.box(barge, [0, 0.64, 0], [2.4, 0.16, 4.2], WALK);
-  // Mirror frame on barge
-  w.box(barge, [0, 1.45, 0], [0.22, 1.5, 0.22], IRON);
-  w.box(barge, [0, 2.05, 0], [1.5, 1.15, 0.14], BRONZE_LIT);
+  if (!playableS1) {
+    // Whitebox static barge + skylight placeholder
+    const barge = w.group(g);
+    barge.position.set(0, 0.42, -7.5);
+    w.box(barge, [0, 0.28, 0], [2.8, 0.56, 4.6], TIMBER, true);
+    w.box(barge, [0, 0.64, 0], [2.4, 0.16, 4.2], WALK);
+    w.box(barge, [0, 1.45, 0], [0.22, 1.5, 0.22], IRON);
+    w.box(barge, [0, 2.05, 0], [1.5, 1.15, 0.14], BRONZE_LIT);
 
-  // Subtle translucent sky-light shaft placeholder through broken nave roof
-  const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.1, 2.1, 17.5, 12, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: 0xd9e8ee,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  shaft.position.set(0, 9.2, -11.0);
-  g.add(shaft);
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 2.1, 17.5, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xd9e8ee,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    shaft.position.set(0, 9.2, -11.0);
+    g.add(shaft);
+  }
 
   // West Ruined Aisle (y = 0.35, x = -12.6..-6.8, z = +4..-26)
   w.floor(g, [-9.8, 0.35, -11.0], 5.6, 30.0, MOSS_STONE);
   w.box(g, [-12.6, 2.8, -11.0], [0.7, 5.2, 30.0], STONE_DARK, true);
   w.rail(g, [-12.2, 0.35, 3.8], [-6.8, 0.35, 3.8], BEAM);
   w.rail(g, [-12.2, 0.35, -25.8], [-6.8, 0.35, -25.8], BEAM);
-  // Father's broken rope bollard & smashed "苇" prism crate placeholder
-  w.box(g, [-9.6, 0.85, -10.5], [0.55, 1.0, 0.55], STONE_DARK, true);
-  w.box(g, [-10.5, 0.62, -11.4], [0.75, 0.54, 0.55], AMBER_MARK);
+  if (!playableS1) {
+    // Father's broken rope bollard & smashed "苇" prism crate placeholder
+    w.box(g, [-9.6, 0.85, -10.5], [0.55, 1.0, 0.55], STONE_DARK, true);
+    w.box(g, [-10.5, 0.62, -11.4], [0.75, 0.54, 0.55], AMBER_MARK);
+  }
 
   // North Wave-Lock Portal (z = -26.5) & Transition Landing (y = 2.0)
   for (const side of [-1, 1]) {
     w.box(g, [side * 4.5, 5.2, -26.5], [4.2, 10.4, 2.4], STONE_DARK, true);
   }
   w.box(g, [0, 9.4, -26.5], [13.2, 2.4, 2.4], STONE);
-  // High light-lock lens placeholder above portal
-  const lens = new THREE.CylinderGeometry(0.85, 0.85, 0.3, 14);
-  lens.rotateX(Math.PI / 2);
-  w.shape(g, lens, AMBER_MARK, [0, 9.4, -25.2]);
+  if (!playableS1) {
+    // High light-lock lens placeholder above portal
+    const lens = new THREE.CylinderGeometry(0.85, 0.85, 0.3, 14);
+    lens.rotateX(Math.PI / 2);
+    w.shape(g, lens, AMBER_MARK, [0, 9.4, -25.2]);
+  }
 
   // Steps from nave (y = 0.35) up to north gate landing (y = 2.0), also connected to east cloister (y = 2.0)
   w.floor(g, [3.0, 2.0, -28.0], 14.0, 4.4, WALK);
@@ -477,10 +502,10 @@ function buildS3BellTowerLighthouse(w: Whitebox): void {
   w.box(g, [cx - 0.6, Y3 + 8.1, cz], [0.16, 1.6, 0.16], IRON);
 }
 
-export function buildChapelIsland(physics: PhysicsSystem): THREE.Group {
+export function buildChapelIsland(physics: PhysicsSystem, playableS1 = false): THREE.Group {
   const w = new Whitebox(physics);
-  buildRingReef(w);
-  buildS1SunkenNave(w);
+  buildRingReef(w, playableS1);
+  buildS1SunkenNave(w, playableS1);
   buildS2BellTerrace(w);
   buildS3BellTowerLighthouse(w);
   w.finish();

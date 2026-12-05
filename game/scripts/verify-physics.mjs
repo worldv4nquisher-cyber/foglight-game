@@ -24,6 +24,7 @@ import { LighthouseArt } from '@/levels/ch2/lighthouseArt';
 import { CableCar, PRISM_CONTROL, PRISM_DETENTS, PrismSplitter, WINCH } from '@/levels/ch2/lighthousePuzzles';
 import { buildChapelIsland } from '@/levels/ch3/chapel';
 import { BRIDGE_FROM, BRIDGE_TO, STAGES as CH3_STAGES, TOWER_CENTER } from '@/levels/ch3/layout';
+import { addNaveColliders, NavePuzzles } from '@/levels/ch3/nave';
 
 const DT = 1 / 60;
 const results = [];
@@ -1409,6 +1410,112 @@ for (const [name, start, dir, edge, axis] of [
     }
   });
 }
+
+test('沉钟屿 S1 沉廊泊口：三档潮汐闸、低潮推驳与线索、中潮登驳调镜、高潮接光开闸并抵达出口', () => {
+  const physics = new PhysicsSystem();
+  const world = buildChapelIsland(physics, true);
+  const colliders = addNaveColliders(physics);
+  const puzzles = new NavePuzzles();
+  colliders.sync(puzzles);
+  const body = new CharacterBody();
+  physics.addBody(body);
+  const env = { physics, body };
+
+  const stepPuzzles = (seconds) => {
+    const steps = Math.ceil(seconds / DT);
+    for (let i = 0; i < steps; i++) {
+      puzzles.fixedUpdate(DT);
+      colliders.sync(puzzles);
+    }
+  };
+
+  const walkRoute = (label, start, points) => {
+    place(env, new THREE.Vector3(...start));
+    assert.ok(body.onGround, `${label}: 起点应落地`);
+    for (const [x, y, z] of points) {
+      let distance = Infinity;
+      for (let i = 0; i < 600; i++) {
+        const dx = x - body.position.x, dz = z - body.position.z;
+        distance = Math.hypot(dx, dz);
+        if (distance < 0.18) break;
+        body.velocity.x = 1.6 * dx / distance;
+        body.velocity.z = 1.6 * dz / distance;
+        physics.step(DT);
+      }
+      assert.ok(distance < 0.3 && Math.abs(y - body.position.y) < 0.45 && body.onGround,
+        `${label}: (${x}, ${y}, ${z}) ← ${body.position.toArray().map((n) => n.toFixed(2))}`);
+    }
+  };
+
+  try {
+    // 1. High tide start: pier stop blocks walking off pier; wave gate blocks north stairs
+    assert.strictEqual(puzzles.tide, 'high');
+    assert.strictEqual(colliders.pierStop.enabled, true);
+    assert.strictEqual(colliders.bargeDeck.enabled, false);
+    assert.strictEqual(colliders.waveGate.enabled, true);
+    assert.strictEqual(puzzles.isColdWater(new THREE.Vector3(0, 0.35, -10)), true);
+
+    place(env, new THREE.Vector3(3.0, 2.1, -12.0));
+    walk(env, new THREE.Vector3(-1, 0, 0), 1.6, 2.5);
+    assert.ok(body.onGround && body.position.x > 1.7, `未登驳时栈桥挡板应阻挡落水：x=${body.position.x.toFixed(2)}`);
+
+    place(env, new THREE.Vector3(0, 2.1, -27.5));
+    walk(env, new THREE.Vector3(0, 0, -1), 1.6, 2.5);
+    assert.ok(body.onGround && body.position.z > -29.2, `光感锁未开时石闸门应阻挡北阶：z=${body.position.z.toFixed(2)}`);
+
+    // 2. Switch to Low Tide: nave drains, walk from spawn -> sluice -> nave -> west clue -> barge push
+    assert.strictEqual(puzzles.setTide('low'), true);
+    stepPuzzles(5.0);
+    assert.strictEqual(puzzles.tideTransitioning, false);
+    assert.strictEqual(puzzles.isColdWater(new THREE.Vector3(0, 0.35, -10)), false);
+    walkRoute('低潮探索', CH3_STAGES.s1.spawn, [
+      [9.5, 2.0, 4.2],
+      [9.2, 2.0, 0.0],
+      [6.2, 1.15, 0.0],
+      [3.8, 0.35, 0.0],
+      [0.0, 0.35, -2.8],
+      [-8.8, 0.35, -10.5],
+      [0.0, 0.35, -2.8],
+    ]);
+
+    assert.strictEqual(puzzles.pushBarge(), true);
+    stepPuzzles(2.8);
+    assert.strictEqual(puzzles.bargeAtSlot, true);
+
+    // 3. Switch to Mid Tide: barge floats flush with pier, walk onto barge & align copper mirror
+    assert.strictEqual(puzzles.setTide('mid'), true);
+    stepPuzzles(5.0);
+    assert.strictEqual(puzzles.canBoardBarge, true);
+    assert.strictEqual(colliders.bargeDeck.enabled, true);
+    assert.strictEqual(colliders.pierStop.enabled, false);
+    walkRoute('中潮登驳', [8.4, 2.0, -12.0], [
+      [4.5, 2.0, -12.0],
+      [0.0, 2.0, -12.0],
+    ]);
+
+    assert.strictEqual(puzzles.mirrorAligned, false);
+    puzzles.rotateMirror(-1);
+    puzzles.rotateMirror(-1);
+    assert.strictEqual(puzzles.mirrorAligned, true);
+
+    // 4. Switch to High Tide: skylight connects, portal lock charges, wave gate opens -> walk to S1 exit
+    assert.strictEqual(puzzles.setTide('high'), true);
+    stepPuzzles(7.5);
+    assert.strictEqual(puzzles.beamActive, true);
+    assert.strictEqual(puzzles.gateOpen, true);
+    assert.strictEqual(colliders.waveGate.enabled, false);
+    walkRoute('高潮通往S1出口', [8.4, 2.0, -24.0], [
+      [8.4, 2.0, -28.8],
+      [0.0, 2.0, -28.8],
+      [0.0, 2.0, -29.8],
+      [0.0, 6.5, -38.0],
+      CH3_STAGES.s1.exit,
+    ]);
+  } finally {
+    physics.clear();
+    world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
+});
 
 for (const [name, err] of results) {
   if (err) {
