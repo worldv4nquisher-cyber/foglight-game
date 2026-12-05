@@ -26,6 +26,15 @@ import { buildChapelIsland } from '@/levels/ch3/chapel';
 import { BRIDGE_FROM, BRIDGE_TO, STAGES as CH3_STAGES, TOWER_CENTER } from '@/levels/ch3/layout';
 import { addNaveColliders, NavePuzzles } from '@/levels/ch3/nave';
 import { addTerraceColliders, S2_BRIDGE_EXIT, TerracePuzzles } from '@/levels/ch3/terrace';
+import {
+  BASE_MIRROR_POS,
+  BELL_WINCH_POS,
+  BellTowerPuzzles,
+  IGNITION_LEVER_POS,
+  NORTH_MIRROR_POS,
+  SOUTH_MIRROR_POS,
+  WELL_SLUICE_POS,
+} from '@/levels/ch3/bellTower';
 
 const DT = 1 / 60;
 const results = [];
@@ -1621,6 +1630,122 @@ test('沉钟屿 S2 听钟坪与沉碑廊：石龛排水、双传声罩定向、�
     place(env, new THREE.Vector3(0, 11.1, -70.6));
     walk(env, new THREE.Vector3(1, 0, 0), 1.6, 2.5);
     assert.ok(body.onGround && body.position.x < 2.1, `雾桥侧护栏应阻挡坠海：x=${body.position.x.toFixed(2)}`);
+  } finally {
+    physics.clear();
+    world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
+});
+
+test('沉钟屿 S3 沉钟灯塔：底层配重与引光镜、中层双镜与主雾钟归位、顶层单趟登顶亲手点灯', () => {
+  const physics = new PhysicsSystem();
+  const world = buildChapelIsland(physics, false, false, true);
+  const puzzles = new BellTowerPuzzles();
+  const body = new CharacterBody();
+  physics.addBody(body);
+  const env = { physics, body };
+
+  const stepPuzzles = (seconds) => {
+    const steps = Math.ceil(seconds * 60);
+    for (let i = 0; i < steps; i++) puzzles.fixedUpdate(1 / 60);
+  };
+
+  const walkRoute = (label, start, points) => {
+    place(env, new THREE.Vector3(start[0], start[1] + 0.1, start[2]));
+    for (const [x, y, z] of points) {
+      const target = new THREE.Vector3(x, y, z);
+      for (let i = 0; i < 600; i++) {
+        const dx = target.x - body.position.x;
+        const dz = target.z - body.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.7 && Math.abs(body.position.y - target.y) < 1.3) break;
+        const dir = new THREE.Vector3(dx, 0, dz).normalize();
+        walk(env, dir, 1 / 60, 4.5);
+      }
+      const errXZ = Math.hypot(body.position.x - target.x, body.position.z - target.z);
+      const errY = Math.abs(body.position.y - target.y);
+      assert.ok(
+        errXZ < 1.1 && errY < 1.4,
+        `${label} 未能步行到 [${x},${y},${z}]，停在 [${body.position.x.toFixed(2)},${body.position.y.toFixed(2)},${body.position.z.toFixed(2)}]`,
+      );
+    }
+  };
+
+  try {
+    const cx = TOWER_CENTER.x;
+    const cz = TOWER_CENTER.z;
+    const y0 = TOWER_CENTER.baseY;
+
+    // 1. Initial state: counterweight jammed, winch blocked, ignition not ready
+    assert.strictEqual(puzzles.counterweightFree, false);
+    assert.strictEqual(puzzles.pullBellWinch(), 'jammed');
+    assert.strictEqual(puzzles.pullIgnitionLever(), 'not_ready');
+
+    // 2. Walk from north bridge abutment into Level 1 tidal counterweight chamber
+    walkRoute('登塔底层配重室', BRIDGE_TO, [
+      [cx, y0, cz + 7.5],
+      [cx, y0, cz + 4.0],
+      WELL_SLUICE_POS,
+      [cx, y0, cz + 4.0],
+      BASE_MIRROR_POS,
+    ]);
+
+    // 3. Flood counterweight well & align Level 1 intake mirror
+    assert.strictEqual(puzzles.toggleWellSluice(), true);
+    stepPuzzles(3.5);
+    assert.strictEqual(puzzles.counterweightFree, true);
+    puzzles.stepBaseMirror(-1);
+    puzzles.stepBaseMirror(-1);
+    assert.strictEqual(puzzles.baseMirrorAligned, true);
+    assert.strictEqual(puzzles.baseBeamActive, true);
+
+    // 4. Climb Flight A (y=11->15) -> North Gallery -> Flight B (y=15->19) -> South Guide Mirror
+    walkRoute('登中层南廊导光镜', BASE_MIRROR_POS, [
+      [cx + 4.3, y0, cz + 3.6],
+      [cx + 4.3, y0 + 4.0, cz - 4.2],
+      [cx - 4.3, y0 + 4.0, cz - 4.2],
+      [cx - 4.3, y0 + 8.0, cz + 4.2],
+      SOUTH_MIRROR_POS,
+    ]);
+    puzzles.stepSouthMirror(1);
+    puzzles.stepSouthMirror(1);
+    assert.strictEqual(puzzles.southMirrorAligned, true);
+    assert.strictEqual(puzzles.southBeamActive, true);
+
+    // 5. Climb Flight C (y=19->23) -> North Guide Mirror
+    walkRoute('登中层北廊导光镜', SOUTH_MIRROR_POS, [
+      [cx + 4.3, y0 + 8.0, cz + 4.2],
+      [cx + 4.3, y0 + 12.0, cz - 4.2],
+      NORTH_MIRROR_POS,
+    ]);
+    puzzles.stepNorthMirror(-1);
+    puzzles.stepNorthMirror(-1);
+    assert.strictEqual(puzzles.northMirrorAligned, true);
+    assert.strictEqual(puzzles.northBeamActive, true);
+    assert.strictEqual(puzzles.ignitionReady, false);
+
+    // 6. Climb Flight D (y=23->27) -> Main Fog Bell Winch
+    walkRoute('登中层主雾钟绞绳', NORTH_MIRROR_POS, [
+      [cx - 4.3, y0 + 12.0, cz - 4.2],
+      [cx - 4.3, y0 + 16.0, cz + 4.2],
+      BELL_WINCH_POS,
+    ]);
+    assert.strictEqual(puzzles.pullBellWinch(), 'rung');
+    stepPuzzles(3.8);
+    assert.strictEqual(puzzles.bellPlumbed, true);
+    assert.strictEqual(puzzles.topFogClearProgress, 1);
+    assert.strictEqual(puzzles.ignitionReady, true);
+
+    // 7. Climb Flight E (y=27->31) -> Top Lantern Room Outer Gallery -> Ignition Lever
+    walkRoute('登顶层灯室点火拉杆', BELL_WINCH_POS, [
+      [cx + 4.3, y0 + 16.0, cz + 4.2],
+      [cx + 4.3, y0 + 20.0, cz - 4.4],
+      [cx + 2.3, y0 + 20.0, cz - 4.4],
+      IGNITION_LEVER_POS,
+    ]);
+    assert.strictEqual(puzzles.pullIgnitionLever(), 'ignited');
+    stepPuzzles(3.0);
+    assert.strictEqual(puzzles.lampLit, true);
+    assert.strictEqual(puzzles.lampProgress, 1);
   } finally {
     physics.clear();
     world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });

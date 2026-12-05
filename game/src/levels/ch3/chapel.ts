@@ -374,7 +374,7 @@ function buildS2BellTerrace(w: Whitebox, playableS2: boolean): void {
   w.beam(g, [-0.9, Y - 0.1, -77.0], [-1.1, Y - 1.0, -75.3], 0.24, TIMBER);
 }
 
-function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean): void {
+function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean, playableS3: boolean): void {
   const g = w.root;
   const cx = TOWER_CENTER.x;
   const Y0 = TOWER_CENTER.baseY; // 11.0
@@ -428,13 +428,17 @@ function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean): void {
   w.box(g, [cx - 5.7, Y0 + 5.9, cz + 3.4], [0.9, 2.2, 3.4], STONE_DARK, true);
 
   // Level 1 Interior: central tidal counterweight float box & shaft rail
-  w.box(g, [cx, Y0 + 0.5, cz], [2.8, 1.0, 2.8], IRON);
+  if (!playableS3) {
+    w.box(g, [cx, Y0 + 0.5, cz], [2.8, 1.0, 2.8], IRON);
+  }
   w.rail(g, [cx - 2.0, Y0, cz - 2.0], [cx + 2.0, Y0, cz - 2.0], IRON);
   w.rail(g, [cx - 2.0, Y0, cz + 2.0], [cx + 2.0, Y0, cz + 2.0], IRON);
   w.rail(g, [cx - 2.0, Y0, cz - 2.0], [cx - 2.0, Y0, cz + 2.0], IRON);
   w.rail(g, [cx + 2.0, Y0, cz - 2.0], [cx + 2.0, Y0, cz + 2.0], IRON);
-  for (const s of [-1.0, 1.0]) {
-    w.beam(g, [cx + s, Y0 + 1.0, cz], [cx + s, Y2 + 7.4, cz], 0.1, IRON);
+  if (!playableS3) {
+    for (const s of [-1.0, 1.0]) {
+      w.beam(g, [cx + s, Y0 + 1.0, cz], [cx + s, Y2 + 7.4, cz], 0.1, IRON);
+    }
   }
 
   // Interior Perimeter Stairs (each flight: 4.0m rise over 7.0m run = 29.7°, flush with ±3.5m gallery edges)
@@ -462,11 +466,13 @@ function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean): void {
   // Colossal Main Fog Bell suspended in center of open bell chamber (slightly tilted!)
   w.beam(g, [cx - 5.4, Y2 + 7.6, cz], [cx + 5.4, Y2 + 7.6, cz], 0.58, BEAM);
   w.beam(g, [cx, Y2 + 7.6, cz - 5.4], [cx, Y2 + 7.6, cz + 5.4], 0.48, BEAM);
-  addBell(w, g, [cx, Y2 + 7.2, cz], 3.3, 0.14);
+  if (!playableS3) {
+    addBell(w, g, [cx, Y2 + 7.2, cz], 3.3, 0.14);
 
-  // Two guide-mirror placeholders in bell chamber
-  w.box(g, [cx + 3.0, Y2 + 1.2, cz + 4.6], [0.9, 1.3, 0.25], BRONZE_LIT);
-  w.box(g, [cx - 3.0, Y2 + 1.2, cz - 4.6], [0.9, 1.3, 0.25], BRONZE_LIT);
+    // Two guide-mirror placeholders in bell chamber
+    w.box(g, [cx + 3.0, Y2 + 1.2, cz + 4.6], [0.9, 1.3, 0.25], BRONZE_LIT);
+    w.box(g, [cx - 3.0, Y2 + 1.2, cz - 4.6], [0.9, 1.3, 0.25], BRONZE_LIT);
+  }
 
   // Flight C: East wall y = 19.0 → 23.0
   w.stairs(g, [cx + 4.3, Y2, cz + 3.5], [cx + 4.3, Y2b, cz - 3.5], 1.7, WALK);
@@ -474,12 +480,16 @@ function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean): void {
   w.floor(g, [cx, Y2b, cz - 4.4], 10.4, 1.8, WALK);
   w.rail(g, [cx - 3.4, Y2b, cz - 3.5], [cx + 3.4, Y2b, cz - 3.5], BEAM);
   w.rail(g, [cx - 5.2, Y2b, cz - 5.2], [cx + 5.2, Y2b, cz - 5.2], STONE);
+  w.rail(g, [cx + 5.2, Y2b, cz - 5.2], [cx + 5.2, Y2b, cz - 3.5], STONE);
+  w.rail(g, [cx - 5.2, Y2b, cz - 5.2], [cx - 5.2, Y2b, cz - 3.5], STONE);
   // Flight D: West wall y = 23.0 → 27.0
   w.stairs(g, [cx - 4.3, Y2b, cz - 3.5], [cx - 4.3, Y2c, cz + 3.5], 1.7, WALK);
   // South catwalk at y = 27.0
   w.floor(g, [cx, Y2c, cz + 4.4], 10.4, 1.8, WALK);
   w.rail(g, [cx - 3.4, Y2c, cz + 3.5], [cx + 3.4, Y2c, cz + 3.5], BEAM);
   w.rail(g, [cx - 5.2, Y2c, cz + 5.2], [cx + 5.2, Y2c, cz + 5.2], STONE);
+  w.rail(g, [cx + 5.2, Y2c, cz + 3.5], [cx + 5.2, Y2c, cz + 5.2], STONE);
+  w.rail(g, [cx - 5.2, Y2c, cz + 3.5], [cx - 5.2, Y2c, cz + 5.2], STONE);
   // Flight E: East wall y = 27.0 → 31.0 (exits onto top Lantern Room deck!)
   w.stairs(g, [cx + 4.3, Y2c, cz + 3.5], [cx + 4.3, Y3, cz - 3.5], 1.7, WALK);
 
@@ -505,10 +515,12 @@ function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean): void {
     const a = (i * Math.PI) / 4;
     w.box(g, [cx - 0.6 + Math.cos(a) * 2.65, Y3 + 2.8, cz + Math.sin(a) * 2.65], [0.16, 3.4, 0.16], BRONZE);
   }
-  const glass = new THREE.CylinderGeometry(2.55, 2.55, 3.0, 8, 1, true);
-  w.shape(g, glass, GLASS, [cx - 0.6, Y3 + 2.7, cz]);
-  const lensCore = new THREE.CylinderGeometry(0.95, 0.95, 1.5, 12);
-  w.shape(g, lensCore, AMBER_MARK, [cx - 0.6, Y3 + 2.6, cz]);
+  if (!playableS3) {
+    const glass = new THREE.CylinderGeometry(2.55, 2.55, 3.0, 8, 1, true);
+    w.shape(g, glass, GLASS, [cx - 0.6, Y3 + 2.7, cz]);
+    const lensCore = new THREE.CylinderGeometry(0.95, 0.95, 1.5, 12);
+    w.shape(g, lensCore, AMBER_MARK, [cx - 0.6, Y3 + 2.6, cz]);
+  }
   const dome = new THREE.ConeGeometry(3.2, 3.4, 8);
   w.shape(g, dome, BRONZE, [cx - 0.6, Y3 + 6.0, cz]);
   w.box(g, [cx - 0.6, Y3 + 8.1, cz], [0.16, 1.6, 0.16], IRON);
@@ -518,12 +530,13 @@ export function buildChapelIsland(
   physics: PhysicsSystem,
   playableS1 = false,
   playableS2 = false,
+  playableS3 = false,
 ): THREE.Group {
   const w = new Whitebox(physics);
-  buildRingReef(w, playableS1 || playableS2);
+  buildRingReef(w, playableS1 || playableS2 || playableS3);
   buildS1SunkenNave(w, playableS1);
   buildS2BellTerrace(w, playableS2);
-  buildS3BellTowerLighthouse(w, playableS2);
+  buildS3BellTowerLighthouse(w, playableS2, playableS3);
   w.finish();
   return w.root;
 }

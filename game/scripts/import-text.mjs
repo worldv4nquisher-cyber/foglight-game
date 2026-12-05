@@ -137,6 +137,8 @@ export const DEV_ONLY = {
   'src/levels/ch3/naveArt.ts': '沉钟屿 S1 沉廊泊口「苇」字木匣贴图（?ch3-whitebox=s1，只在 dev / 测试构建）',
   'src/levels/ch3/TerraceScene.ts': '沉钟屿 S2 听钟坪与沉碑廊交互与日志（?ch3-whitebox=s2，只在 dev / 测试构建）',
   'src/levels/ch3/terraceArt.ts': '沉钟屿 S2 听钟坪与沉碑廊石刻图谱贴图（?ch3-whitebox=s2，只在 dev / 测试构建）',
+  'src/levels/ch3/BellTowerScene.ts': '沉钟屿 S3 沉钟灯塔交互提示（?ch3-whitebox=s3，只在 dev / 测试构建）',
+  'src/levels/ch3/bellTowerArt.ts': '沉钟屿 S3 沉钟灯塔动态机关与灯束（?ch3-whitebox=s3，只在 dev / 测试构建）',
   'src/ui/DebugPanel.ts': 'F4 调试面板（仅 dev / 测试构建 + ?debug=1）',
   'src/config/atmosphere.ts': '氛围预设内部名，只在代码里区分预设',
   'src/config/atmosphere028.ts': '美术 atmosphere-028.json 原样副本（gen-atmo028 生成），中文只在节点名 / note 里，不上屏',
