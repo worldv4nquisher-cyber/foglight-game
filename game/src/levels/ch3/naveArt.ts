@@ -213,10 +213,13 @@ export class NaveArt {
     pointer.position.set(0, 0.92, -0.45);
     this.mirrorHead.add(pointer);
 
-    // Subtle aim sightline ray extending forward (-Z) from mirror while aiming at Mid Tide
-    const guideGeo = new THREE.CylinderGeometry(0.05, 0.16, 13.5, 8, 1, true);
+    // Subtle aim sightline ray extending forward (-Z) from mirror directly toward PORTAL_LENS while aiming at Mid Tide
+    const guideDy = PORTAL_LENS[1] - 3.6;
+    const guideDz = Math.abs(PORTAL_LENS[2] - (BARGE_SLOT_Z - 0.15));
+    const guideLen = Math.hypot(guideDy, guideDz);
+    const guideGeo = new THREE.CylinderGeometry(0.05, 0.16, guideLen, 8, 1, true);
     guideGeo.rotateX(Math.PI / 2);
-    guideGeo.translate(0, 0, -6.75);
+    guideGeo.translate(0, 0, -guideLen / 2);
     this.aimGuide = new THREE.Mesh(
       guideGeo,
       new THREE.MeshBasicMaterial({
@@ -227,7 +230,7 @@ export class NaveArt {
       }),
     );
     this.aimGuide.position.set(0, 0.35, -0.15);
-    this.aimGuide.rotation.x = 0.28;
+    this.aimGuide.rotation.x = Math.atan2(guideDy, guideDz);
     this.mirrorHead.add(this.aimGuide);
 
     this.barge.add(this.mirrorHead);
