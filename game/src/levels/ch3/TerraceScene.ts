@@ -71,6 +71,7 @@ export class TerraceScene extends BaseScene {
   private readingEl: HTMLElement | null = null;
   private readingOnClose: (() => void) | null = null;
   private coldCooldown = 0;
+  private readonly seenHints = new Set<string>();
 
   constructor(
     game: Game,
@@ -256,17 +257,21 @@ export class TerraceScene extends BaseScene {
 
   private showHint(): void {
     const p = this.puzzles;
-    if (!p.bassBellFree) {
-      this.game.ui.hud.toast('提示：东侧楼梯口旁的石龛水闸可排空低音大钟下方的积水，让大钟脱离水面。');
-    } else if (!p.eastAligned) {
-      this.game.ui.hud.toast('提示：去东崖高音铜钟处转动石砌传声罩，让瞄准线对准北面望海亭断桥。');
-    } else if (!p.westAligned) {
-      this.game.ui.hud.toast('提示：去西拱中音铜钟处转动石砌传声罩，让瞄准线对准北面望海亭断桥。');
-    } else if (!p.bridgeRevealed) {
-      this.game.ui.hud.toast('提示：三钟皆已就绪！到北面望海亭拉响连动钟绳，震散断桥浓雾。');
-    } else {
-      this.game.ui.hud.toast('提示：浓雾退开，雾中旧桥已现形——沿桥走过海峡，前往北崖沉钟灯塔。');
+    const [key, msg]: [string, string] = !p.bassBellFree
+      ? ['bass', '提示：东侧楼梯口旁的石龛水闸可排空低音大钟下方的积水，让大钟脱离水面。']
+      : !p.eastAligned
+        ? ['east', '提示：去东崖高音铜钟处转动石砌传声罩，让瞄准线对准北面望海亭断桥。']
+        : !p.westAligned
+          ? ['west', '提示：去西拱中音铜钟处转动石砌传声罩，让瞄准线对准北面望海亭断桥。']
+          : !p.bridgeRevealed
+            ? ['chime', '提示：三钟皆已就绪！到北面望海亭拉响连动钟绳，震散断桥浓雾。']
+            : ['bridge', '提示：浓雾退开，雾中旧桥已现形——沿桥走过海峡，前往北崖沉钟灯塔。'];
+    if (this.savePoint && !this.seenHints.has(key)) {
+      this.seenHints.add(key);
+      this.game.save.addHintUsed();
+      this.game.save.flush();
     }
+    this.game.ui.hud.toast(msg);
   }
 
   private updateMechanism(): void {
