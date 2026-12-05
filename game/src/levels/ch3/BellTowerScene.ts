@@ -244,9 +244,9 @@ export class BellTowerScene extends BaseScene {
     }
   }
 
-  private near(pos: Point, radius = 2.4): boolean {
+  private near(pos: Point, radius = 2.4, maxDy = 2.2): boolean {
     const p = this.rig.body.position;
-    if (Math.abs(p.y - pos[1]) > 2.2) return false;
+    if (Math.abs(p.y - pos[1]) > maxDy) return false;
     return Math.hypot(p.x - pos[0], p.z - pos[2]) < radius;
   }
 
@@ -256,7 +256,7 @@ export class BellTowerScene extends BaseScene {
     const nearSouthMirror = this.near(SOUTH_MIRROR_POS, 2.3);
     const nearNorthMirror = this.near(NORTH_MIRROR_POS, 2.3);
     const nearWinch = this.near(BELL_WINCH_POS, 2.4);
-    const nearLever = this.near(IGNITION_LEVER_POS, 2.4);
+    const nearLever = this.near(IGNITION_LEVER_POS, 2.2, 0.6) && this.rig.body.position.x < 3.3;
     const nearReturn = this.near(S2_RETURN_POS, 2.2);
 
     let prompt: string | null = null;
