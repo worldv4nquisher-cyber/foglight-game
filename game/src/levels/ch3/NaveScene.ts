@@ -13,7 +13,7 @@ import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
 import { buildChapelIsland, CLOISTER_PIERS } from './chapel';
-import { STAGES, VIEWS, type Point, type Stage } from './layout';
+import { cloisterCameraWeight, STAGES, VIEWS, type Point, type Stage } from './layout';
 import {
   addNaveColliders,
   CLOISTER_SAFE,
@@ -92,6 +92,7 @@ export class NaveScene extends BaseScene {
       physics: this.physics,
       events: game.events,
     });
+    this.follow.compressedTargetFramingWeight = cloisterCameraWeight;
     const spawn = v(STAGES.s1.spawn);
     const heading = v(STAGES.s1.look).sub(spawn);
     this.follow.yaw = Math.atan2(-heading.x, -heading.z);

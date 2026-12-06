@@ -26,6 +26,7 @@ const framingDir = new THREE.Vector3();
 const whisker = new THREE.Vector3();
 const whiskerQ = new THREE.Quaternion();
 const framingQ = new THREE.Quaternion();
+const compressedAim = new THREE.Matrix4();
 const left = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const lifted = new THREE.Vector3();
@@ -174,6 +175,7 @@ export class CameraFollowSystem {
   targetFramingWeight: ((position: THREE.Vector3) => number) | null = null;
   /** 室外贴着墙、相机被挤到 1.7 m 内时也按室内那样下补俯角 / 放宽视角的权重（场景按汐的位置给，0–1） */
   closeFramingWeight: ((position: THREE.Vector3) => number) | null = null;
+  compressedTargetFramingWeight: ((position: THREE.Vector3) => number) | null = null;
   /** 正在用固定眼位（角色模型此时应隐藏） */
   eyeActive = false;
   private eyeSaved: { yaw: number; pitch: number } | null = null;
@@ -625,6 +627,15 @@ export class CameraFollowSystem {
       this.live.fov = this.fov.value + THREE.MathUtils.radToDeg(this.fovWiden * 2);
     }
     if (this.observing) this.updateFocus();
+    else if (this.compressedTargetFramingWeight) {
+      const weight = this.compressedTargetFramingWeight(tp) *
+        (1 - THREE.MathUtils.smoothstep(this.currentDistance, 0.85, 1.4));
+      if (weight > 0) {
+        framingDir.set(tp.x, this.pivotY + 0.9, tp.z);
+        framingQ.setFromRotationMatrix(compressedAim.lookAt(this.live.position, framingDir, UP));
+        this.live.quaternion.slerp(framingQ, weight);
+      }
+    }
   }
 
   private frameTarget(headY: number, weight: number): void {

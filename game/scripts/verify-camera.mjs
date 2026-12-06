@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { gameplay } from '@/config/gameplay';
+import { gameConfig } from '@/config/gameConfig';
 import { EventBus } from '@/core/EventBus';
 import { InputManager } from '@/systems/input/InputManager';
 import { PhysicsSystem, CharacterBody } from '@/systems/PhysicsSystem';
@@ -14,11 +15,12 @@ import { buildS1Greybox } from '@/levels/s1/greybox';
 import { S1, pierPoint } from '@/levels/s1/layout';
 import { S1_ROCKS } from '@/levels/s1/rocks';
 import { ViewpointTarget, viewAlignment } from '@/entities/components/ViewpointTarget';
+import { createPlayer } from '@/entities/createPlayer';
 import { buildTestCourse } from '@/world/testCourse';
 import { CharacterNearFade, nearFadeAlpha } from '@/render/nearFade';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
 import { buildChapelIsland, CLOISTER_PIERS } from '@/levels/ch3/chapel';
-import { STAGES as CH3_STAGES } from '@/levels/ch3/layout';
+import { cloisterCameraWeight, STAGES as CH3_STAGES } from '@/levels/ch3/layout';
 import { addNaveColliders, NavePuzzles } from '@/levels/ch3/nave';
 
 const cfg = gameplay.camera;
@@ -997,6 +999,119 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
   assert.equal(settledChecks, 1);
   assert.ok(blockedRays > 0 && closeHits > 0);
   return `${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）`;
+});
+
+await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐', () => {
+  const sensitivity = gameConfig.camera.mouseSensitivity;
+  const run = (initialYawOffset) => {
+    const physics = new PhysicsSystem();
+    const chapel = buildChapelIsland(physics, true);
+    chapel.updateMatrixWorld(true);
+    const piers = chapel.getObjectByName(CLOISTER_PIERS);
+    const cutaway = new OcclusionCutaway(piers);
+    const puzzles = new NavePuzzles();
+    const colliders = addNaveColliders(physics);
+    const camera = new THREE.PerspectiveCamera(cfg.fov, 4 / 3, 0.1, 500);
+    const events = new EventBus();
+    const input = new InputManager(events);
+    const follow = new CameraFollowSystem(camera, input, { physics, events });
+    follow.compressedTargetFramingWeight = cloisterCameraWeight;
+    const spawn = new THREE.Vector3(...CH3_STAGES.s1.spawn);
+    const heading = new THREE.Vector3(...CH3_STAGES.s1.look).sub(spawn);
+    const rig = createPlayer({ input, events, assets: { has: () => false, getAnimations: () => [] } },
+      physics, spawn.add(new THREE.Vector3(0, 0.1, 0)), () => follow.moveYaw);
+    const target = rig.entity.object3D;
+    follow.target = target;
+    follow.yaw = Math.atan2(-heading.x, -heading.z);
+    follow.pitch = Math.atan2(heading.y - 1.35, Math.hypot(heading.x, heading.z));
+    follow.snap();
+    const frame = (n) => {
+      for (let i = 0; i < n; i++) {
+        input.beginFrame();
+        puzzles.fixedUpdate(DT);
+        colliders.sync(puzzles);
+        rig.entity.fixedUpdate(DT);
+        physics.step(DT);
+        rig.body.afterPhysics();
+        rig.entity.update(DT, 1);
+        follow.update(DT);
+        cutaway.update(DT, camera, target.position, true);
+        input.endFrame();
+      }
+    };
+    const mouse = (x, y) => {
+      input.addLook(sensitivity * x, sensitivity * y);
+      frame(60);
+    };
+    const key = (code, down) => input.setRaw('kbm', code, down);
+    mouse(initialYawOffset / -sensitivity, 0);
+    key('KeyW', true);
+    key('ShiftLeft', true);
+    frame(Math.round(6.4 / DT));
+    key('KeyW', false);
+    key('ShiftLeft', false);
+    assert.ok(target.position.z < -8 && rig.body.onGround);
+    key('KeyA', true);
+    frame(Math.round(3.5 / DT));
+    key('KeyA', false);
+    frame(60);
+    assert.ok(rig.body.onGround && rig.body.body.actualVelocity.length() < 0.01);
+
+    const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' };
+    piers.children[0].material.onBeforeCompile(shader);
+    const focus = shader.uniforms.cutFocus.value;
+    const up = shader.uniforms.cutUp.value;
+    const params = shader.uniforms.cutParams.value;
+    const nearRange = shader.uniforms.cutNearRange.value;
+    const chest = new THREE.Vector3(), direction = new THREE.Vector3(), fragment = new THREE.Vector3();
+    const delta = new THREE.Vector3(), horizontal = new THREE.Vector3();
+    const ray = new THREE.Raycaster();
+    const check = (label) => {
+      chest.copy(target.position).y += 0.9;
+      chest.project(camera);
+      assert.ok(focus.z > 0.3 && Math.abs(chest.x) < 0.85 && Math.abs(chest.y) < 0.85
+        && Math.abs(chest.z) < 1, `${label}：汐胸口离开画面或透视焦点关闭`);
+      for (const h of [0.9, cfg.pivotHeight]) for (const x of [-0.13, 0, 0.13]) {
+        chest.copy(target.position).x += x;
+        chest.y += h;
+        direction.subVectors(chest, camera.position);
+        ray.far = direction.length();
+        ray.set(camera.position, direction.normalize());
+        for (const hit of ray.intersectObject(piers.children[0], false)) {
+          fragment.copy(hit.point).applyMatrix4(camera.matrixWorldInverse);
+          const depth = -fragment.z;
+          if (depth < camera.near) continue;
+          delta.set(focus.x, focus.y, -focus.z).sub(fragment);
+          horizontal.copy(fragment).addScaledVector(up, -fragment.dot(up));
+          const inFront = depth < focus.z - Math.min(params.z, focus.z * 0.3) || delta.dot(horizontal) > 0;
+          const t = Math.max(depth / focus.z, 0.01);
+          const rim = Math.hypot((fragment.x / t - focus.x) / params.x, (fragment.y / t - focus.y) / params.y);
+          assert.ok(inFront && delta.dot(up) < params.w && (rim <= 0.75 || depth <= nearRange.x),
+            `${label}：真实柱面仍挡住汐`);
+        }
+      }
+    };
+    mouse(85, 105);
+    check('+85,+105');
+    mouse(280, 0);
+    check('+280,0');
+    mouse(110, -140);
+    check('+110,-140');
+    const boom = follow.currentDistance;
+    const depth = focus.z;
+    if (initialYawOffset !== 0) {
+      assert.ok(boom < 0.3 && follow.pitch > 0.1, '应覆盖抬镜时的压缩机位');
+      for (const pitch of [-0.25, -0.1, 0, 0.07, 0.1, 0.2, 0.3, 0.42]) {
+        mouse(0, (follow.pitch - pitch) / sensitivity);
+        check(`pitch=${pitch}`);
+      }
+    }
+    cutaway.reset();
+    follow.dispose();
+    physics.clear();
+    return `boom ${boom.toFixed(3)} m / focus ${depth.toFixed(3)} m`;
+  };
+  return `默认出发 ${run(0)}；偏航出发 ${run(-0.33)}`;
 });
 
 let failed = 0;
