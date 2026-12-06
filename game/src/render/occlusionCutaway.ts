@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 const PATCHED = Symbol('occlusionCutaway');
+const VERTICAL_OCCLUDERS = new WeakSet<THREE.Material>();
 const SWEEP_INTERVAL = 0.5;
 /** 视窗半宽 / 半高（m，在汐的深度上）、中心离脚底的高度 */
 const HALF_W = 0.6;
@@ -27,6 +28,24 @@ function patchable(m: THREE.Material): m is Patchable {
     && !m.transparent && !(m as unknown as Record<symbol, boolean>)[PATCHED];
 }
 
+export function enableVerticalCutaway(root: THREE.Object3D): void {
+  const materials = new Map<THREE.Material, THREE.Material>();
+  const local = (m: THREE.Material): THREE.Material => {
+    if (!patchable(m)) return m;
+    let copy = materials.get(m);
+    if (!copy) {
+      copy = m.clone();
+      VERTICAL_OCCLUDERS.add(copy);
+      materials.set(m, copy);
+    }
+    return copy;
+  };
+  root.traverseVisible((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(local) : local(mesh.material);
+  });
+}
+
 /**
  * 第三人称遮挡透视：相机和汐之间的不透明几何（只做美术、不挡相机的岩石 / 楼梯 / 门框等），在汐周围一块屏幕窗口里抖动挖空，
  * 汐和路线始终看得见。只挖比汐近 DEPTH_MARGIN、高于脚底 FEET_CLEARANCE 的片元，脚下和前方的路面不受影响；只在探索相机下生效。
@@ -37,9 +56,12 @@ export class OcclusionCutaway {
   private readonly focus = FOCUS;
   private readonly up = UP;
   private readonly params = PARAMS;
+  private readonly root: THREE.Object3D;
   private sweep = Infinity;
 
-  constructor(private readonly root: THREE.Object3D) {}
+  constructor(root: THREE.Object3D) {
+    this.root = root;
+  }
 
   get active(): boolean {
     return this.focus.z > 0;
@@ -79,6 +101,7 @@ export class OcclusionCutaway {
 
   private patch(material: Patchable): void {
     (material as unknown as Record<symbol, boolean>)[PATCHED] = true;
+    const vertical = VERTICAL_OCCLUDERS.has(material);
     const prev = material.onBeforeCompile.bind(material);
     // 默认 customProgramCacheKey 读的是 onBeforeCompile.toString()：替换之后就成了这里的包装函数，所有材质同 key，
     // TowerCutaway 等带自己 onBeforeCompile 的材质会复用普通程序。没自定义 key 时在替换前取下原函数源码
@@ -94,10 +117,15 @@ export class OcclusionCutaway {
       shader.uniforms.cutNearRange = { value: NEAR_RANGE };
       shader.fragmentShader = 'uniform vec3 cutFocus;\nuniform vec3 cutUp;\nuniform vec4 cutParams;\nuniform vec2 cutNearRange;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
         #include <clipping_planes_fragment>
-        if (cutFocus.z > 0.3 && vViewPosition.z < cutFocus.z - min(cutParams.z, cutFocus.z * 0.3)) {
+        if (cutFocus.z > 0.3) {
           vec3 cutP = -vViewPosition;
           vec3 cutF = vec3(cutFocus.xy, -cutFocus.z);
-          if (dot(cutP - cutF, cutUp) > -cutParams.w) {
+          bool cutInFront = vViewPosition.z < cutFocus.z - min(cutParams.z, cutFocus.z * 0.3);
+          ${vertical ? `
+          // 门扇沿视线与汐的竖轴比较深度，不留地面余量。
+          vec3 cutHorizontal = cutP - dot(cutP, cutUp) * cutUp;
+          cutInFront = cutInFront || dot(cutF - cutP, cutHorizontal) > 0.0;` : ''}
+          if (cutInFront && dot(cutP - cutF, cutUp) > -cutParams.w) {
             float cutT = max(vViewPosition.z / cutFocus.z, 0.01);
             vec2 cutO = (cutP.xy / cutT - cutFocus.xy) / cutParams.xy;
             float cutRim = smoothstep(0.75, 1.05, length(cutO));
@@ -109,7 +137,7 @@ export class OcclusionCutaway {
         }
       `);
     };
-    material.customProgramCacheKey = () => `${prevKey()}|cutaway`;
+    material.customProgramCacheKey = () => `${prevKey()}|cutaway${vertical ? '-vertical' : ''}`;
     material.needsUpdate = true;
   }
 }

@@ -22,6 +22,7 @@ import { buildS3Art, S3_DOOR_PROP_KEY, type S3Art } from './art';
 import { buildS3Puzzles, type S3Puzzles } from './puzzles';
 import { S3Ending } from './ending';
 import { doorLightmapScale } from '@/render/lightmap';
+import { enableVerticalCutaway } from '@/render/occlusionCutaway';
 import { EndingMusic } from '@/systems/audio/endingMusic';
 import { s3UpperLayerGain } from './music';
 import { S3_TOWER_CLOSED_LM } from '@/levels/lightmaps';
@@ -96,6 +97,7 @@ export class S3Scene extends LevelScene {
     this.art = buildS3Art(this.game.assets);
     this.frame.add(this.art.root);
     if (this.art.door) this.greybox.door.add(this.art.door);
+    enableVerticalCutaway(this.greybox.door);
     this.setGreyboxVisible(!this.art.loaded || greyboxVisible);
     this.frame.updateMatrixWorld(true);
   }
