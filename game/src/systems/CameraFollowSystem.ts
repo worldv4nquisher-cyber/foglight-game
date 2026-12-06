@@ -335,6 +335,9 @@ export class CameraFollowSystem {
     const input = this.input;
     const look = input.getLookDelta();
     const move = input.getMove();
+    const previousAim = this.lowerPivotInTightSpace && this.initialized && !this.blending
+      ? euler.setFromQuaternion(this.live.quaternion, 'YXZ').x : undefined;
+    const previousPitch = this.pitch;
     this.yaw -= look.x;
     this.pitch = THREE.MathUtils.clamp(this.pitch - look.y, cfg.minPitchDeg * DEG, cfg.maxPitchDeg * DEG);
     const zoom = input.getZoomDelta();
@@ -687,6 +690,14 @@ export class CameraFollowSystem {
           this.live.fov = Math.max(this.live.fov, wideFov);
         }
       }
+    }
+    if (previousAim !== undefined && this.indoor && !this.observing) {
+      euler.setFromQuaternion(this.live.quaternion, 'YXZ');
+      const inputPitch = this.pitch - previousPitch;
+      const limit = 1.5 * dt;
+      const correction = inputPitch === 0 ? THREE.MathUtils.clamp(euler.x - previousAim, -limit, limit) : 0;
+      euler.x = THREE.MathUtils.clamp(previousAim + inputPitch + correction, -Math.PI / 2 + 1e-3, Math.PI / 2 - 1e-3);
+      this.live.quaternion.setFromEuler(euler);
     }
   }
 
