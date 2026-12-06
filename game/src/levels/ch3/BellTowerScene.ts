@@ -113,6 +113,7 @@ export class BellTowerScene extends BaseScene {
     const { x, baseY, z } = TOWER_CENTER;
     const chamber = new THREE.Box3(new THREE.Vector3(x - 5.3, baseY, z - 5.3), new THREE.Vector3(x + 5.3, baseY + 20, z + 5.3));
     this.follow.indoorVolumes = [chamber];
+    this.follow.lowerPivotInTightSpace = true;
     this.follow.targetFramingWeight = (point) => chamber.containsPoint(point) ? 1 : 0;
     this.cleanups.push(() => this.follow.dispose());
   }

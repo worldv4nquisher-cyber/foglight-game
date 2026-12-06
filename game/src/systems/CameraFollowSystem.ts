@@ -172,6 +172,7 @@ export class CameraFollowSystem {
   /** 观察时的固定眼位提供者（场景设置；返回 null = 普通第三人称观察） */
   observeEye: (() => ObserveEye | null) | null = null;
   targetFramingWeight: ((position: THREE.Vector3) => number) | null = null;
+  lowerPivotInTightSpace = false;
   /** 室外贴着墙、相机被挤到 1.7 m 内时也按室内那样下补俯角 / 放宽视角的权重（场景按汐的位置给，0–1） */
   closeFramingWeight: ((position: THREE.Vector3) => number) | null = null;
   compressedTargetFramingWeight: ((position: THREE.Vector3) => number) | null = null;
@@ -419,7 +420,13 @@ export class CameraFollowSystem {
     const r = cfg.collisionRadius;
     const off = cfg.shoulderOffset;
     const skin = cfg.shoulderSkin;
-    const room = (dir: THREE.Vector3): number => (physics ? Math.max(0, Math.min(off, physics.sphereCast(head, dir, r, off + skin) - skin)) : off);
+    pivot.copy(head);
+    if (physics && this.lowerPivotInTightSpace && this.indoor && !this.observing &&
+      physics.sphereCast(head, UP, r, skin) === 0) {
+      lifted.copy(head).y -= 0.45;
+      if (physics.sphereCast(lifted, UP, r, skin) >= skin) pivot.copy(lifted);
+    }
+    const room = (dir: THREE.Vector3): number => (physics ? Math.max(0, Math.min(off, physics.sphereCast(pivot, dir, r, off + skin) - skin)) : off);
     left.copy(right).negate();
     const roomR = room(right);
     let roomL = -1;
@@ -427,7 +434,7 @@ export class CameraFollowSystem {
     // 后拉扫掠（从偏移 s 处的支点，未抬高）
     const backAt = (sd: number): number => {
       if (!physics) return maxD;
-      lifted.copy(head).addScaledVector(right, sd);
+      lifted.copy(pivot).addScaledVector(right, sd);
       return physics.sphereCast(lifted, back, r, maxD);
     };
     const gain = cfg.shoulderSwitchGain;
@@ -468,7 +475,7 @@ export class CameraFollowSystem {
       side *= 1 - above * (1 - THREE.MathUtils.smoothstep(this.currentDistance, 0.5, 1.6));
     }
     this.side = side;
-    pivot.copy(head).addScaledVector(right, side);
+    pivot.addScaledVector(right, side);
     // BUG-028：后拉空间不够 → 支点平滑抬高（决策用未抬高支点的扫掠，不形成反馈；抬高量再按向上扫掠夹住）
     if (physics) {
       const d0 = physics.sphereCast(pivot, back, r, maxD);

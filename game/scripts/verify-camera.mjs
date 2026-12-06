@@ -1197,6 +1197,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics });
   const chamber = new THREE.Box3(new THREE.Vector3(x - 5.3, baseY, z - 5.3), new THREE.Vector3(x + 5.3, baseY + 20, z + 5.3));
   follow.indoorVolumes = [chamber];
+  follow.lowerPivotInTightSpace = true;
   follow.targetFramingWeight = (at) => chamber.containsPoint(at) ? 1 : 0;
   const target = new THREE.Object3D();
   follow.target = target;
@@ -1255,6 +1256,21 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     assert.ok(body.onGround);
     target.position.copy(body.position);
   };
+  settle([2.5, baseY, -91.225]);
+  const underStair = new THREE.Vector3(3.3, baseY, -91.225);
+  for (let i = 0; i < 45; i++) {
+    body.velocity.copy(dir.subVectors(underStair, body.position).setY(0).multiplyScalar(30).clampLength(0, 3));
+    physics.step(DT);
+  }
+  body.velocity.set(0, 0, 0);
+  assert.ok(body.onGround && body.position.distanceTo(underStair) < 0.01);
+  target.position.copy(body.position);
+  renderPose(-0.6, 210);
+  for (let i = 0; i < 60; i++) {
+    assert.ok(follow.currentDistance > 0.5 &&
+      nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) === 1, '东梯下停步时相机不能卡在汐的头部');
+    follow.update(DT);
+  }
   for (let detent = 0; detent < MIRROR_STEPS; detent++) {
     puzzles.baseMirrorStep = detent;
     art.sync(puzzles, 0, null);
