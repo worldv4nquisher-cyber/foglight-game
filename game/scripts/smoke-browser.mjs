@@ -4873,6 +4873,30 @@ CHECKS.push({
   },
 });
 
+CHECKS.push({
+  name: '沉钟灯塔桥头 H 提示与返回提示同时显示',
+  code: `
+    g.flow.ch3State.resetFor('s3');
+    await g.flow.goToLevel('ch3-s3');
+    const prompt = document.querySelector('.hud-prompt');
+    const hint = document.querySelector('.hud-prompt2');
+    const toast = document.querySelector('.hud-toast');
+    const tower = g.scenes.current;
+    if (tower.name !== 'ch3-bell-tower' || prompt.hidden || !prompt.textContent.includes('返回')) throw new Error('桥头没有返回提示');
+    const pressH = async (visible) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyH', bubbles: true }));
+      for (let i = 0; i < 100 && !visible(); i++) await sleep(50);
+      if (!visible()) throw new Error('H 没有显示西侧潮汐闸提示');
+    };
+    await pressH(() => !hint.hidden && hint.textContent.includes('西侧'));
+    if (prompt.hidden || !prompt.textContent.includes('返回')) throw new Error('H 隐藏了桥头返回提示');
+    tower.rig.body.position.set(0, 11, -92);
+    await pressH(() => !toast.hidden && toast.textContent.includes('西侧'));
+    if (!hint.hidden) throw new Error('塔内提示没有清除桥头提示');
+    return '桥头入口与返回提示并存；塔内仍显示西侧潮汐闸提示';`,
+});
+
 const extra = process.env.SMOKE_ONLY ? CHECKS.filter((c) => process.env.SMOKE_ONLY.split('|').some((k) => c.name.includes(k))) : CHECKS;
 
 // ---------------------------------------------------------------- 起服务 + 浏览器

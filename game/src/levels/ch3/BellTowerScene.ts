@@ -45,6 +45,8 @@ const AMBIENT = [
   ['amb-waves-crash', 0.22],
 ] as const;
 
+const ENTRY_HINT_SECONDS = 5;
+
 const HINTS: Record<BellTowerPuzzles['hintStep'], string> = {
   sluice: '进塔后找底层西侧的潮汐闸，开启闸门，让海水浮起配重箱。',
   flooding: '潮汐闸已打开，稍等水位升高，配重浮箱就会脱离淤泥。',
@@ -78,6 +80,7 @@ export class BellTowerScene extends BaseScene {
   private cutaway: OcclusionCutaway | null = null;
   private nearFade!: CharacterNearFade;
   private readonly seenHints = new Set<string>();
+  private entryHintRemaining = 0;
   private ending!: Ch3Ending;
   private ready = false;
   private leaving = false;
@@ -187,17 +190,30 @@ export class BellTowerScene extends BaseScene {
     if (buf) this.game.audio.playBuffer(buf, volume);
   }
 
-  private showHint(): void {
+  private showHint(atEntry = false): void {
     const step = this.puzzles.hintStep;
     if (this.savePoint && !this.seenHints.has(step)) {
       this.seenHints.add(step);
       this.game.save.addHintUsed();
       this.game.save.flush();
     }
-    this.game.ui.hud.toast(HINTS[step]);
+    const { hud } = this.game.ui;
+    if (atEntry) {
+      this.entryHintRemaining = ENTRY_HINT_SECONDS;
+      hud.setSecondaryPrompt(HINTS[step]);
+    } else {
+      this.clearEntryHint();
+      hud.toast(HINTS[step]);
+    }
+  }
+
+  private clearEntryHint(): void {
+    this.entryHintRemaining = 0;
+    this.game.ui.hud.setSecondaryPrompt(null);
   }
 
   private enterMechanism(id: Mechanism): void {
+    this.clearEntryHint();
     const [eye, target] = CAMERAS[id];
     this.mechanism = id;
     this.cam.position.copy(v(eye));
@@ -315,6 +331,7 @@ export class BellTowerScene extends BaseScene {
     const nearWinch = this.near(BELL_WINCH_POS, 2.4);
     const nearLever = this.near(IGNITION_LEVER_POS, 2.2, 0.6) && this.rig.body.position.x < 3.3;
     const nearReturn = this.near(S2_RETURN_POS, 2.2);
+    if (this.game.input.consumePressed('hint')) this.showHint(nearReturn);
 
     let prompt: string | null = null;
     if (nearSluice) {
@@ -400,6 +417,10 @@ export class BellTowerScene extends BaseScene {
   override fixedUpdate(dt: number): void {
     if (!this.ready || this.shot || this.leaving) return;
 
+    if (this.entryHintRemaining > 0) {
+      this.entryHintRemaining -= dt;
+      if (this.entryHintRemaining <= 0) this.clearEntryHint();
+    }
     const events = this.puzzles.fixedUpdate(dt);
     if (events.counterweightJustFreed) {
       this.playSfx('sfx-beam-connect', 0.55);
@@ -421,8 +442,8 @@ export class BellTowerScene extends BaseScene {
       return;
     }
 
-    if (this.game.input.consumePressed('hint')) this.showHint();
     if (this.mechanism) {
+      if (this.game.input.consumePressed('hint')) this.showHint();
       this.updateMechanism();
     } else {
       this.updateInteractables();
@@ -451,6 +472,7 @@ export class BellTowerScene extends BaseScene {
     this.cutaway?.reset();
     this.nearFade?.set(1);
     if (!this.shot) for (const [key] of AMBIENT) this.game.audio.stopLoop(key);
+    this.clearEntryHint();
     this.game.ui.hud.setPrompt(null);
     this.game.ui.hud.hide();
     if (!this.leaving && !this.ending?.endedBy) this.game.ui.fade.set(0);
