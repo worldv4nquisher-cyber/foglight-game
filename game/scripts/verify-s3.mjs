@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import * as THREE from 'three';
-import { S3, S3_FRAME, toWorld, toLocal, treadSpan, treadTop, cameraYawFacing, alongDoor, polar, lampRoomFramingWeight } from '@/levels/s3/layout';
+import { S3, S3_FRAME, toWorld, toLocal, treadSpan, treadTop, cameraYawFacing, alongDoor, polar, towerFramingWeight } from '@/levels/s3/layout';
 import { bearingFrom } from '@/levels/s1/layout';
 import { buildS3Greybox, defaultS3GreyboxMaterials, setS3FixtureFallbacks } from '@/levels/s3/greybox';
 import { buildS3Facility } from '@/levels/s3/facility';
@@ -208,7 +208,7 @@ const beam = buildS3Beam(ph, frameRoot);
   const camera = new THREE.PerspectiveCamera(gameplay.camera.fov, 16 / 9, 0.1, 500);
   const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics: ph });
   follow.indoorVolumes = collectIndoorVolumes(gb.root);
-  follow.targetFramingWeight = lampRoomFramingWeight;
+  follow.targetFramingWeight = towerFramingWeight;
   const target = new THREE.Object3D();
   follow.target = target;
   const b = new CharacterBody();
@@ -559,6 +559,62 @@ const spiral = (k0, k1) => {
   return pts;
 };
 must('门内平台 → 下楼 → 底层 → 油阀前', walk([P.doorLanding, ...spiral(10, 1), P.stairBottom, [0.855, 0.2, 2.349]], 2.4), S3.groundFloorY);
+{
+  const dt = 1 / 60;
+  const doorYaw = gb.door.rotation.y;
+  gb.door.rotation.y += THREE.MathUtils.degToRad(S3.door.openDeg);
+  frameRoot.updateMatrixWorld(true);
+  const b = new CharacterBody();
+  ph.addBody(b);
+  const camera = new THREE.PerspectiveCamera(gameplay.camera.fov, 16 / 9, 0.1, 500);
+  const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics: ph });
+  follow.indoorVolumes = collectIndoorVolumes(gb.root);
+  follow.targetFramingWeight = towerFramingWeight;
+  const target = new THREE.Object3D();
+  follow.target = target;
+  const dir = new THREE.Vector3();
+  const focus = new THREE.Vector3();
+  const doorTread = S3.stair.landings.door.tread;
+  let poses = 0;
+  for (const radius of [2.58, 2.7, 2.74]) {
+    b.teleport(toWorld([0.855, S3.groundFloorY + 0.05, 2.349]));
+    for (let frame = 0; frame < 30; frame++) ph.step(dt);
+    const climb = spiral(1, doorTread + 3).map(([x, y, z]) => [x * radius / 2.5, y, z * radius / 2.5]);
+    for (const [i, point] of [P.stairBottom, ...climb].entries()) {
+      const dest = toWorld(point);
+      let frame = 0;
+      while (dir.subVectors(dest, b.position).setY(0).length() > 0.018 && frame++ < 240) {
+        dir.normalize().multiplyScalar(1.6);
+        b.velocity.x = dir.x;
+        b.velocity.z = dir.z;
+        ph.step(dt);
+      }
+      assert.ok(frame < 240, `油阀 → 门内平台：走不到踏步 ${i} @ r=${radius}`);
+      if (i < doorTread - 3) continue;
+      near(b.position.y, point[1], S3.stair.rise + 0.06, `返程踏步 ${i} @ r=${radius}`);
+      target.position.copy(b.position);
+      for (const pitch of [-0.55, -0.3, -0.1]) {
+        for (let yaw = 0; yaw < 360; yaw += 10) {
+          follow.yaw = THREE.MathUtils.degToRad(yaw);
+          follow.pitch = pitch;
+          follow.snap();
+          follow.update(dt);
+          const tag = `返程踏步 ${i} @ r=${radius} / yaw=${yaw}° / pitch=${pitch}`;
+          assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) >= 0.35, `${tag}：汐被近距淡出`);
+          focus.copy(target.position).y += 0.9;
+          assert.ok(focus.clone().applyMatrix4(camera.matrixWorldInverse).z < -0.3, `${tag}：遮挡透视深度不足`);
+          focus.project(camera);
+          assert.ok(Math.abs(focus.x) < 1 && Math.abs(focus.y) < 1 && Math.abs(focus.z) < 1, `${tag}：汐不在画面内`);
+          poses++;
+        }
+      }
+    }
+  }
+  ph.removeBody(b);
+  gb.door.rotation.y = doorYaw;
+  frameRoot.updateMatrixWorld(true);
+  out.push(`油阀 → 外侧螺旋梯 → 开门平台：${poses} 个返程机位保留汐与遮挡透视 ✓`);
+}
 must('底层 → 窗口镜前', walk([P.stairBottom, [1.6, 0.2, -0.3]], 0.2), S3.groundFloorY);
 for (const [name, p] of [
   ['油箱', polar(2.3, 40, S3.groundFloorY)],

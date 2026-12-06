@@ -135,10 +135,21 @@ export const doorAxisYaw = Math.atan2(U.x, U.y);
 // ---------------------------------------------------------------- 世界坐标
 
 export const S3_FRAME = { position: S3_WORLD_FRAME.towerCenter, rotationY: S3_WORLD_FRAME.rotationY } as const;
-export function lampRoomFramingWeight(position: THREE.Vector3): number {
+function lampRoomFramingWeight(position: THREE.Vector3): number {
   const [x, , z] = S3_FRAME.position;
   if (Math.hypot(position.x - x, position.z - z) >= S3.tower.rIn) return 0;
   return THREE.MathUtils.smoothstep(position.y, treadTop(S3.stair.treads - 2), treadTop(S3.stair.treads));
+}
+
+export function towerFramingWeight(position: THREE.Vector3): number {
+  const [x, , z] = S3_FRAME.position;
+  const r = Math.hypot(position.x - x, position.z - z);
+  const doorTread = S3.stair.landings.door.tread;
+  const entry =
+    (1 - THREE.MathUtils.smoothstep(r, S3.tower.rIn - 0.2, S3.tower.rIn)) *
+    THREE.MathUtils.smoothstep(position.y, treadTop(doorTread - 5), treadTop(doorTread - 3)) *
+    (1 - THREE.MathUtils.smoothstep(position.y, treadTop(doorTread + 3), treadTop(doorTread + 6)));
+  return Math.max(entry, lampRoomFramingWeight(position));
 }
 const cosR = Math.cos(S3_FRAME.rotationY);
 const sinR = Math.sin(S3_FRAME.rotationY);
