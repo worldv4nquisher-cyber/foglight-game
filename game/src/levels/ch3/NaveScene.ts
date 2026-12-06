@@ -6,12 +6,13 @@ import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
 import { BaseScene } from '@/scenes/BaseScene';
+import { OcclusionCutaway } from '@/render/occlusionCutaway';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
-import { buildChapelIsland } from './chapel';
+import { buildChapelIsland, CLOISTER_PIERS } from './chapel';
 import { STAGES, VIEWS, type Point, type Stage } from './layout';
 import {
   addNaveColliders,
@@ -59,6 +60,7 @@ export class NaveScene extends BaseScene {
   private readonly physics = new PhysicsSystem();
   private readonly entities = new EntityManager(this.scene);
   private readonly follow: CameraFollowSystem;
+  private pierCutaway: OcclusionCutaway | null = null;
   private rig!: PlayerRig;
   private readonly sky = new SkyDome(180);
   private art!: NaveArt;
@@ -118,7 +120,10 @@ export class NaveScene extends BaseScene {
     fill.position.set(12, 16, 18);
     this.scene.add(fill);
 
-    this.scene.add(buildChapelIsland(this.physics, true));
+    const chapel = buildChapelIsland(this.physics, true);
+    this.scene.add(chapel);
+    const piers = chapel.getObjectByName(CLOISTER_PIERS);
+    if (piers) this.pierCutaway = new OcclusionCutaway(piers);
     this.colliders = addNaveColliders(this.physics);
     this.colliders.sync(this.puzzles);
 
@@ -458,6 +463,7 @@ export class NaveScene extends BaseScene {
   private positionCamera(dt: number): void {
     if (!this.shot) {
       this.follow.update(dt);
+      this.pierCutaway?.update(dt, this.camera, this.rig.entity.object3D.position, this.follow.modeName === 'explore' && !this.follow.eyeActive);
       return;
     }
     this.camera.position.copy(v(this.shot[0]));
@@ -468,6 +474,7 @@ export class NaveScene extends BaseScene {
 
   override exit(): void {
     this.ready = false;
+    this.pierCutaway?.reset();
     this.closeReading();
     this.exitMechanism();
     for (const [key] of AMBIENT) this.game.audio.stopLoop(key);

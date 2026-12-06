@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { Whitebox } from '@/levels/ch2/geometry';
+import { enableVerticalCutaway } from '@/render/occlusionCutaway';
 import { BASE_MIRROR_POS, MIRROR_BODY_HEIGHT, MIRROR_BODY_RADIUS } from './bellTower';
 import { TOWER_CENTER, type Point } from './layout';
 
@@ -19,6 +20,7 @@ const IRON = 0x43494f;
 const WHITE_MARK = 0xdbe2e4;
 const GLASS = 0x9ab3bc;
 const AMBER_MARK = 0xd8a862;
+export const CLOISTER_PIERS = 'east-cloister-piers';
 
 function addPointedArch(
   w: Whitebox,
@@ -113,7 +115,7 @@ function buildRingReef(w: Whitebox, omitFlatWater: boolean): void {
   }
 }
 
-function buildS1SunkenNave(w: Whitebox, playableS1: boolean): void {
+function buildS1SunkenNave(w: Whitebox, playableS1: boolean, piers: Whitebox): void {
   const g = w.root;
 
   // South Sea Arch entrance (z = +14)
@@ -139,8 +141,8 @@ function buildS1SunkenNave(w: Whitebox, playableS1: boolean): void {
   // East cloister solid outer arcade wall & piers
   w.box(g, [12.55, 4.8, -8.5], [0.6, 5.6, 39.5], STONE_DARK, true);
   for (let z = 9; z >= -27; z -= 6) {
-    w.box(g, [12.1, 4.6, z], [0.9, 5.2, 0.9], STONE, playableS1);
-    w.box(g, [7.7, 4.6, z], [0.7, 5.2, 0.7], STONE, playableS1);
+    piers.box(piers.root, [12.1, 4.6, z], [0.9, 5.2, 0.9], STONE, playableS1);
+    piers.box(piers.root, [7.7, 4.6, z], [0.7, 5.2, 0.7], STONE, playableS1);
     w.beam(g, [7.7, 7.1, z], [12.1, 7.4, z], 0.32, BEAM);
   }
   // Cloister timber roof ribs (partially broken)
@@ -534,8 +536,9 @@ export function buildChapelIsland(
   playableS3 = false,
 ): THREE.Group {
   const w = new Whitebox(physics);
+  const piers = playableS1 ? new Whitebox(physics) : w;
   buildRingReef(w, playableS1 || playableS2 || playableS3);
-  buildS1SunkenNave(w, playableS1);
+  buildS1SunkenNave(w, playableS1, piers);
   buildS2BellTerrace(w, playableS2);
   buildS3BellTowerLighthouse(w, playableS2, playableS3);
   if (playableS3) {
@@ -548,5 +551,11 @@ export function buildChapelIsland(
     collider.material.dispose();
   }
   w.finish();
+  if (piers !== w) {
+    piers.finish();
+    piers.root.name = CLOISTER_PIERS;
+    enableVerticalCutaway(piers.root);
+    w.root.add(piers.root);
+  }
   return w.root;
 }

@@ -16,6 +16,10 @@ import { S1_ROCKS } from '@/levels/s1/rocks';
 import { ViewpointTarget, viewAlignment } from '@/entities/components/ViewpointTarget';
 import { buildTestCourse } from '@/world/testCourse';
 import { CharacterNearFade, nearFadeAlpha } from '@/render/nearFade';
+import { OcclusionCutaway } from '@/render/occlusionCutaway';
+import { buildChapelIsland, CLOISTER_PIERS } from '@/levels/ch3/chapel';
+import { STAGES as CH3_STAGES } from '@/levels/ch3/layout';
+import { addNaveColliders, NavePuzzles } from '@/levels/ch3/nave';
 
 const cfg = gameplay.camera;
 const DEG = Math.PI / 180;
@@ -893,6 +897,106 @@ await test('BUG-028 角色近距淡出：nearFadeAlpha 0.35 m 以内 0、0.9 m �
   assert.equal(body.material.opacity, 1);
   assert.ok(Math.abs(hair.opacity - 0.8) < 1e-9);
   return `淡出 ${n0}–${n1} m · 3 个材质 alphaHash · 钢笔 / 幽灵预写不动 · 恢复原值`;
+});
+
+await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面不会遮住汐', () => {
+  const physics = new PhysicsSystem();
+  const chapel = buildChapelIsland(physics, true);
+  addNaveColliders(physics).sync(new NavePuzzles());
+  chapel.updateMatrixWorld(true);
+  const piers = chapel.getObjectByName(CLOISTER_PIERS);
+  assert.ok(piers);
+  const mesh = piers.children[0];
+  assert.ok(mesh.isInstancedMesh && mesh.count === 14);
+  mesh.geometry.computeBoundingBox();
+  const m = new THREE.Matrix4();
+  const bounds = Array.from({ length: mesh.count }, (_, i) => {
+    mesh.getMatrixAt(i, m);
+    return mesh.geometry.boundingBox.clone().applyMatrix4(m.premultiply(mesh.matrixWorld));
+  });
+
+  const body = new CharacterBody();
+  physics.addBody(body);
+  const camera = new THREE.PerspectiveCamera(cfg.fov, 1.53, 0.1, 500);
+  const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics });
+  const target = new THREE.Object3D();
+  follow.target = target;
+  const cutaway = new OcclusionCutaway(piers);
+  cutaway.update(0, camera, target.position, true);
+  const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' };
+  mesh.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /dot\(cutF - cutP, cutHorizontal\) > 0\.0/);
+  const { cutFocus, cutParams, cutUp, cutNearRange } = shader.uniforms;
+  const ray = new THREE.Raycaster();
+  const dest = new THREE.Vector3(), dir = new THREE.Vector3(), sample = new THREE.Vector3();
+  const focus = new THREE.Vector3(), fragment = new THREE.Vector3(), toFocus = new THREE.Vector3(), horizontal = new THREE.Vector3();
+  const walk = (x, z, frames) => {
+    dest.set(x, 2, z);
+    for (let i = 0; i < frames; i++) {
+      dir.subVectors(dest, body.position).setY(0);
+      if (dir.length() < 0.025) break;
+      dir.normalize().multiplyScalar(gameplay.player.walkSpeed);
+      body.velocity.x = dir.x;
+      body.velocity.z = dir.z;
+      physics.step(DT);
+    }
+    body.velocity.set(0, 0, 0);
+    physics.step(DT);
+  };
+  let poses = 0, blockedRays = 0, closeHits = 0, settledChecks = 0;
+  for (const z of [3.55, 3.25, 3, 2.75, 2.5, 0.55, -2.6, -3, -3.35, -3.58, -8.5, -9, -9.5, -14.5, -15, -15.5]) {
+    body.teleport(new THREE.Vector3(...CH3_STAGES.s1.spawn).add(new THREE.Vector3(0, 0.1, 0)));
+    for (let i = 0; i < 30; i++) physics.step(DT);
+    walk(9.5, z, 1400);
+    assert.ok(body.onGround && Math.abs(body.position.z - z) < 0.08);
+    for (const x of [8.6, 8.36, 8.23, 8.06, 7.95, 7.79]) {
+      walk(x, z, 80);
+      assert.ok(body.onGround && body.position.x < 8.7);
+      target.position.copy(body.position);
+      for (const pitch of [-0.55, -0.3, -0.1, 0]) for (let yaw = 0; yaw < 360; yaw += 5) {
+        follow.pitch = pitch;
+        follow.yaw = yaw * DEG;
+        follow.snap();
+        follow.update(DT);
+        if (z === 3.55 && x === 8.6 && yaw === 225 && pitch === -0.3) {
+          for (let i = 0; i < 60; i++) follow.update(DT);
+          settledChecks++;
+        }
+        cutaway.update(0, camera, target.position, true);
+        focus.copy(cutFocus.value).z *= -1;
+        const up = cutUp.value;
+        const [w, h, margin, feet] = cutParams.value;
+        const tag = `x=${body.position.x.toFixed(2)}, z=${body.position.z.toFixed(2)}, yaw=${yaw}, pitch=${pitch}`;
+        assert.ok(!bounds.some((box) => box.containsPoint(camera.position)), `${tag}：相机进入柱内`);
+        poses++;
+        for (const height of [0.9, cfg.pivotHeight]) {
+          sample.copy(target.position).y += height;
+          dir.subVectors(sample, camera.position);
+          ray.far = dir.length();
+          ray.set(camera.position, dir.normalize());
+          for (const hit of ray.intersectObject(mesh, false)) {
+            fragment.copy(hit.point).applyMatrix4(camera.matrixWorldInverse);
+            const depth = -fragment.z, targetDepth = -focus.z;
+            if (depth < camera.near) continue;
+            blockedRays++;
+            const t = Math.max(depth / targetDepth, 0.01);
+            const rim = Math.hypot((fragment.x / t - focus.x) / w, (fragment.y / t - focus.y) / h);
+            const oldDepth = depth < targetDepth - Math.min(margin, targetDepth * 0.3);
+            if (!oldDepth) closeHits++;
+            toFocus.subVectors(focus, fragment);
+            horizontal.copy(fragment).addScaledVector(up, -fragment.dot(up));
+            assert.ok(targetDepth > 0.3 && (oldDepth || toFocus.dot(horizontal) > 0) && toFocus.dot(up) < feet
+              && (rim <= 0.75 || depth <= cutNearRange.value.x), `${tag}：真实柱面仍挡住汐`);
+          }
+        }
+      }
+    }
+  }
+  cutaway.update(0, camera, target.position, false);
+  assert.equal(cutFocus.value.z, 0);
+  assert.equal(settledChecks, 1);
+  assert.ok(blockedRays > 0 && closeHits > 0);
+  return `${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）`;
 });
 
 let failed = 0;
