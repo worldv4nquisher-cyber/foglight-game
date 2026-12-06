@@ -198,6 +198,7 @@ export class CameraFollowSystem {
   private readonly out = makePose();
   private initialized = false;
   private pivotY = 0;
+  private baseEyeY = 0;
   private recover: { from: number; t: number } | null = null;
   private idle = 0;
   private lastFocusEmit = { t: 0, d: 0 };
@@ -480,7 +481,8 @@ export class CameraFollowSystem {
     }
     // 楼梯井里相机被挤近又高过头顶（或室内支点已被抬高）时，过肩偏移按距离收掉：0.5 m 处还偏 0.5 m 会把汐挤到画面左下角（平视贴墙的窄缝不收，偏移是在躲墙）
     if (this.initialized) {
-      const above = Math.max(THREE.MathUtils.smoothstep(this.live.position.y - head.y, 0.6, 1.0), this.indoor ? THREE.MathUtils.smoothstep(this.lift, 0.05, 0.25) : 0);
+      const eyeY = fixedPitch ? this.baseEyeY : this.live.position.y;
+      const above = Math.max(THREE.MathUtils.smoothstep(eyeY - head.y, 0.6, 1.0), this.indoor ? THREE.MathUtils.smoothstep(this.lift, 0.05, 0.25) : 0);
       side *= 1 - above * (1 - THREE.MathUtils.smoothstep(this.currentDistance, 0.5, 1.6));
     }
     this.side = side;
@@ -554,6 +556,7 @@ export class CameraFollowSystem {
     this.initialized = true;
 
     this.live.position.copy(pivot).addScaledVector(back, this.currentDistance);
+    this.baseEyeY = this.live.position.y;
     if (physics && cloister && !this.observing && this.sightlineColliders.length > 0) {
       wallFront.set(tp.x, tp.y + 0.9, tp.z);
       const clearDistance = (eye: THREE.Vector3): number => {

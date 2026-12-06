@@ -29,6 +29,7 @@ import { BASE_MIRROR_POS, BellTowerPuzzles, MIRROR_BODY_HEIGHT, MIRROR_BODY_RADI
 const cfg = gameplay.camera;
 const DEG = Math.PI / 180;
 const DT = 1 / 60;
+const denseCameraSweep = process.argv.includes('--dense');
 const results = [];
 async function test(name, fn) {
   try {
@@ -39,6 +40,24 @@ async function test(name, fn) {
   }
 }
 const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg ?? ''} 期望 ${b}±${eps}，实际 ${a}`);
+
+function idleCameraJitter(follow, camera) {
+  const start = camera.position.clone();
+  const previous = start.clone();
+  let maximum = 0;
+  for (let i = 0; i < 120; i++) {
+    const { shoulder, lift, currentDistance, pivotY, baseEyeY, fovWiden } = follow;
+    const settled = follow.fov.settled && !follow.recover && !follow.blending;
+    follow.update(DT);
+    maximum = Math.max(maximum, start.distanceTo(camera.position), previous.distanceTo(camera.position));
+    // With no input, static geometry and no active tween, an unchanged follow state is a fixed point.
+    if (settled && !follow.recover && follow.fov.settled && shoulder === follow.shoulder &&
+      lift === follow.lift && currentDistance === follow.currentDistance && pivotY === follow.pivotY &&
+      baseEyeY === follow.baseEyeY && fovWiden === follow.fovWiden && previous.equals(camera.position)) break;
+    previous.copy(camera.position);
+  }
+  return maximum;
+}
 
 function setup(opts = {}) {
   let t = 0;
@@ -1170,6 +1189,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     }
   }
   let gridPoses = 0;
+  let maxGridJitter = 0, gridJitterPose;
   const failures = [];
   const pitches = [cfg.minPitchDeg, -25, -15, -5, 0, 6, 13, 20, 32, 43, cfg.maxPitchDeg];
   const eye = new THREE.Vector3();
@@ -1190,6 +1210,11 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     gridPoses++;
     maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
     if (!visibleBody()) failures.push(`${x.toFixed(2)},${z.toFixed(2)} yaw ${yaw} pitch ${pitch}`);
+    const jitter = idleCameraJitter(follow, camera);
+    if (jitter > maxGridJitter) {
+      maxGridJitter = jitter;
+      gridJitterPose = `${x.toFixed(2)},${z.toFixed(2)} yaw ${yaw} pitch ${pitch}`;
+    }
   };
   const standAt = (x, z) => {
     const behindArcade = x > 11.4;
@@ -1236,24 +1261,28 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     assert.ok(standAt(x, z));
     samplePose(x, z, yaw, pitch);
   }
-  for (let iz = 0; iz <= 26; iz++) {
+  const gridStep = denseCameraSweep ? 1 : 4;
+  const yawStep = denseCameraSweep ? 10 : 30;
+  for (let iz = 0; iz <= 26; iz += gridStep) {
     const z = -13.7 + iz * 0.22;
-    for (let ix = 0; ix <= 47; ix++) {
+    for (let ix = 0; ix <= 47; ix += gridStep) {
       const x = 1.97 + ix * 0.22;
       if (x < 7.55 && (z < -13.1 || z > -10.9)) continue;
       if (!standAt(x, z)) continue;
-      for (const pitch of pitches) for (let yaw = -180; yaw < 180; yaw += 10) {
+      for (const pitch of pitches) for (let yaw = -180; yaw < 180; yaw += yawStep) {
         samplePose(x, z, yaw, pitch);
       }
-      for (let yaw = -180; yaw < 180; yaw += 10) sweepRail(yaw);
+      for (let yaw = -180; yaw < 180; yaw += yawStep) sweepRail(yaw);
     }
   }
   assert.equal(buttressFrames, 10800);
-  assert.equal(gridPoses, 338186);
+  assert.equal(gridPoses, denseCameraSweep ? 338186 : 7394);
+  assert.ok(maxGridJitter < 0.01, `回廊静止机位 ${gridJitterPose}：镜头移动 ${maxGridJitter.toFixed(3)} m`);
   // 598b301, same input and visibility sweeps.
-  const main = { wrongPitch: 309, stalledPitch: 0, reversedPitch: 289, fadedBody: 0, hiddenBody: 2407, buttress: 2604, grid: 10874, railHidden: 20399 };
+  const main = { wrongPitch: 309, stalledPitch: 0, reversedPitch: 289, fadedBody: 0, hiddenBody: 2407, buttress: 2604,
+    grid: denseCameraSweep ? 10874 : 314, railHidden: denseCameraSweep ? 20399 : 580 };
   const railMetrics = `护栏及木栈道 ${railFrames} 帧：反转 ${railReversals}，停滞 ${railHolds}，汐不可见 ${railHidden}（main ${main.railHidden}），静止偏移 ${(railIdleDrift / DEG).toFixed(3)}°，横移视角偏移 ${(railYawDrift / DEG).toFixed(3)}°`;
-  assert.equal(railFrames, 614880);
+  assert.equal(railFrames, denseCameraSweep ? 614880 : 13440);
   assert.ok(railReversals === 0 && railHolds === 0 && railHidden <= main.railHidden &&
     railIdleDrift <= 1e-7 && railYawDrift <= 1e-7, railMetrics);
   const metrics = `扶壁 ${pitchFailures.length}/${buttressFrames}（main ${main.buttress}）：低响应 ${wrongPitchFrames}，停滞 ${stalledPitch}，反转 ${reversedPitch}，全隐淡出 ${fadedBody}，遮挡或裁切 ${hiddenBody}；护栏及木栈道全身不可见 ${failures.length}/${gridPoses}（main ${main.grid}）`;
@@ -1328,7 +1357,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
   assert.equal(settledChecks, 1);
   assert.equal(blockedRays, 0, '碰撞保护应让相机与汐之间没有柱面');
   assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
-  return `${metrics}；${railMetrics}；${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${uphillChecks} 个近身仰视机位无侧向裁切；单帧抬镜 ${(pitchStep / DEG).toFixed(3)}°，停手偏移 ${(idlePitchDrift / DEG).toFixed(3)}°；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
+  return `${metrics}；${railMetrics}；${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${uphillChecks} 个近身仰视机位无侧向裁切；单帧抬镜 ${(pitchStep / DEG).toFixed(3)}°，停手偏移 ${(idlePitchDrift / DEG).toFixed(3)}°；最大朝向偏差 ${maxYawOffset.toFixed(3)}°；静止位移 ${maxGridJitter.toFixed(3)} m`;
 });
 
 await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐', () => {
@@ -1605,6 +1634,16 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     follow.exitPuzzleView();
     for (let i = 0; i < 48; i++) follow.update(DT);
   };
+  settle([2.8, baseY, -90.87]);
+  renderPose(-0.3, 250);
+  returnFromMirror();
+  look.x = follow.yaw - 80 * DEG;
+  look.y = follow.pitch + 0.55;
+  follow.update(DT);
+  look.x = look.y = 0;
+  for (let i = 0; i < 120; i++) follow.update(DT);
+  const mirrorJitter = idleCameraJitter(follow, camera);
+  assert.ok(mirrorJitter < 0.01, `退出底层镜后静止机位：镜头移动 ${mirrorJitter.toFixed(3)} m`);
   settle([2.8, baseY, -90.8]);
   renderPose(-0.3, 250);
   returnFromMirror();
@@ -1627,6 +1666,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   const sensitivity = gameConfig.camera.mouseSensitivity;
   const pxPerFrame = 36 * DT / 0.110;
   let sweepPoses = 0, sweepFrames = 0, sweepSamples = 0, sweepHidden = 0, sweepFaded = 0;
+  let maxMirrorJitter = mirrorJitter;
   const measureVisibility = () => {
     cutaway.update(0, camera, target.position, true);
     focus.copy(cutFocus.value).z *= -1;
@@ -1634,7 +1674,8 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     sweepFaded += Number(nearFadeAlpha(follow.headDistance, cfg.nearFade) <= 0.02);
     sweepSamples++;
   };
-  for (let ix = -9; ix <= 9; ix++) for (let iz = -9; iz <= 9; iz++) {
+  const mirrorStep = denseCameraSweep ? 1 : 2;
+  for (let ix = -9; ix <= 9; ix += mirrorStep) for (let iz = -9; iz <= 9; iz += mirrorStep) {
     const sx = center.x + ix * 0.25, sz = center.z + iz * 0.25;
     if (Math.hypot(sx - center.x, sz - center.z) >= 2.3) continue;
     body.teleport(point.set(sx, baseY + 0.08, sz));
@@ -1643,7 +1684,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       Math.hypot(body.position.x - center.x, body.position.z - center.z) >= 2.3 ||
       Math.hypot(body.position.x - sx, body.position.z - sz) > 0.06) continue;
     target.position.copy(body.position);
-    for (let yaw = 0; yaw <= 180; yaw += 10) {
+    for (let yaw = 0; yaw <= 180; yaw += denseCameraSweep ? 10 : 30) {
       follow.yaw = 250 * DEG;
       follow.pitch = -0.3;
       follow.snap();
@@ -1667,16 +1708,19 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
         sweepFrames++;
       }
       look.y = 0;
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 60; i++) {
         follow.update(DT);
         measurePitch();
       }
+      const jitter = idleCameraJitter(follow, camera);
+      maxMirrorJitter = Math.max(maxMirrorJitter, jitter);
+      assert.ok(jitter < 0.01, `底层镜 ${sx},${sz} / ${yaw}：静止镜头移动 ${jitter.toFixed(3)} m`);
       sweepPoses++;
     }
   }
-  assert.equal(sweepPoses, 3154);
-  assert.equal(sweepSamples, 37848);
-  const mainSweep = { hidden: 975, faded: 843 };
+  assert.equal(sweepPoses, denseCameraSweep ? 3154 : 329);
+  assert.equal(sweepSamples, sweepPoses * 12);
+  const mainSweep = denseCameraSweep ? { hidden: 975, faded: 843 } : { hidden: 100, faded: 86 };
   assert.ok(sweepHidden <= mainSweep.hidden && sweepFaded <= mainSweep.faded,
     `灯塔抬镜 ${sweepSamples} 帧：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}）`);
   for (const stop of [0, 12.5, 27.5]) {
@@ -1756,7 +1800,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}）`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}），静止位移 ${maxMirrorJitter.toFixed(3)} m`;
 });
 
 let failed = 0;
