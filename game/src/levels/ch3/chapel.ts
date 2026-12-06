@@ -536,7 +536,7 @@ export function buildChapelIsland(
   playableS3 = false,
 ): THREE.Group {
   const w = new Whitebox(physics);
-  const piers = playableS1 ? new Whitebox(physics) : w;
+  const piers = playableS1 ? new Whitebox(physics, undefined, CLOISTER_PIERS) : w;
   buildRingReef(w, playableS1 || playableS2 || playableS3);
   buildS1SunkenNave(w, playableS1, piers);
   buildS2BellTerrace(w, playableS2);

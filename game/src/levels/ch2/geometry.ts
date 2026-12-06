@@ -12,9 +12,12 @@ export class Whitebox {
   private readonly physics: PhysicsSystem;
   private readonly blocksCamera: false | undefined;
 
-  constructor(physics: PhysicsSystem, blocksCamera?: false) {
+  private readonly colliderName: string | undefined;
+
+  constructor(physics: PhysicsSystem, blocksCamera?: false, colliderName?: string) {
     this.physics = physics;
     this.blocksCamera = blocksCamera;
+    this.colliderName = colliderName;
   }
 
   group(parent = this.root): THREE.Group {
@@ -43,7 +46,7 @@ export class Whitebox {
     mesh.matrixAutoUpdate = false;
     mesh.matrix.copy(matrix);
     mesh.matrixWorldNeedsUpdate = true;
-    this.physics.addMesh(mesh, this.blocksCamera === false ? { kind, blocksCamera: false } : { kind });
+    this.physics.addMesh(mesh, { kind, blocksCamera: this.blocksCamera, name: this.colliderName });
     material.dispose();
   }
 

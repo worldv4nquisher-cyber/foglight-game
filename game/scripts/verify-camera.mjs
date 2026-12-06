@@ -901,6 +901,12 @@ await test('BUG-028 角色近距淡出：nearFadeAlpha 0.35 m 以内 0、0.9 m �
   return `淡出 ${n0}–${n1} m · 3 个材质 alphaHash · 钢笔 / 幽灵预写不动 · 恢复原值`;
 });
 
+function cloisterYawOffset(camera, follow) {
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  const delta = Math.atan2(-direction.x, -direction.z) - follow.moveYaw;
+  return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) / DEG;
+}
+
 await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面不会遮住汐', () => {
   const physics = new PhysicsSystem();
   const chapel = buildChapelIsland(physics, true);
@@ -921,6 +927,9 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
   physics.addBody(body);
   const camera = new THREE.PerspectiveCamera(cfg.fov, 1.53, 0.1, 500);
   const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics });
+  follow.compressedTargetFramingWeight = cloisterCameraWeight;
+  follow.sightlineColliders = physics.colliders.filter((c) => c.name === CLOISTER_PIERS);
+  assert.equal(follow.sightlineColliders.length, mesh.count);
   const target = new THREE.Object3D();
   follow.target = target;
   const cutaway = new OcclusionCutaway(piers);
@@ -945,7 +954,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     body.velocity.set(0, 0, 0);
     physics.step(DT);
   };
-  let poses = 0, blockedRays = 0, closeHits = 0, settledChecks = 0;
+  let poses = 0, blockedRays = 0, closeHits = 0, settledChecks = 0, maxYawOffset = 0;
   for (const z of [3.55, 3.25, 3, 2.75, 2.5, 0.55, -2.6, -3, -3.35, -3.58, -8.5, -9, -9.5, -14.5, -15, -15.5]) {
     body.teleport(new THREE.Vector3(...CH3_STAGES.s1.spawn).add(new THREE.Vector3(0, 0.1, 0)));
     for (let i = 0; i < 30; i++) physics.step(DT);
@@ -962,6 +971,8 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
         follow.update(DT);
         if (z === 3.55 && x === 8.6 && yaw === 225 && pitch === -0.3) {
           for (let i = 0; i < 60; i++) follow.update(DT);
+          const chest = target.position.clone().add(new THREE.Vector3(0, 0.9, 0));
+          assert.ok(camera.position.distanceTo(chest) < 1, '应在柱前缩短相机距离');
           settledChecks++;
         }
         cutaway.update(0, camera, target.position, true);
@@ -969,6 +980,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
         const up = cutUp.value;
         const [w, h, margin, feet] = cutParams.value;
         const tag = `x=${body.position.x.toFixed(2)}, z=${body.position.z.toFixed(2)}, yaw=${yaw}, pitch=${pitch}`;
+        maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
         assert.ok(!bounds.some((box) => box.containsPoint(camera.position)), `${tag}：相机进入柱内`);
         poses++;
         for (const height of [0.9, cfg.pivotHeight]) {
@@ -997,13 +1009,14 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
   cutaway.update(0, camera, target.position, false);
   assert.equal(cutFocus.value.z, 0);
   assert.equal(settledChecks, 1);
-  assert.ok(blockedRays > 0 && closeHits > 0);
-  return `${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）`;
+  assert.equal(blockedRays, 0, '碰撞保护应让相机与汐之间没有柱面');
+  assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
+  return `${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
 });
 
 await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐', () => {
   const sensitivity = gameConfig.camera.mouseSensitivity;
-  const run = (initialYawOffset) => {
+  const run = (initialYawOffset, secondRoute = false) => {
     const physics = new PhysicsSystem();
     const chapel = buildChapelIsland(physics, true);
     chapel.updateMatrixWorld(true);
@@ -1016,6 +1029,7 @@ await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐',
     const input = new InputManager(events);
     const follow = new CameraFollowSystem(camera, input, { physics, events });
     follow.compressedTargetFramingWeight = cloisterCameraWeight;
+    follow.sightlineColliders = physics.colliders.filter((c) => c.name === CLOISTER_PIERS);
     const spawn = new THREE.Vector3(...CH3_STAGES.s1.spawn);
     const heading = new THREE.Vector3(...CH3_STAGES.s1.look).sub(spawn);
     const rig = createPlayer({ input, events, assets: { has: () => false, getAnimations: () => [] } },
@@ -1025,6 +1039,7 @@ await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐',
     follow.yaw = Math.atan2(-heading.x, -heading.z);
     follow.pitch = Math.atan2(heading.y - 1.35, Math.hypot(heading.x, heading.z));
     follow.snap();
+    let maxYawOffset = 0;
     const frame = (n) => {
       for (let i = 0; i < n; i++) {
         input.beginFrame();
@@ -1036,6 +1051,7 @@ await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐',
         rig.entity.update(DT, 1);
         follow.update(DT);
         cutaway.update(DT, camera, target.position, true);
+        maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
         input.endFrame();
       }
     };
@@ -1044,20 +1060,8 @@ await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐',
       frame(60);
     };
     const key = (code, down) => input.setRaw('kbm', code, down);
-    mouse(initialYawOffset / -sensitivity, 0);
-    key('KeyW', true);
-    key('ShiftLeft', true);
-    frame(Math.round(6.4 / DT));
-    key('KeyW', false);
-    key('ShiftLeft', false);
-    assert.ok(target.position.z < -8 && rig.body.onGround);
-    key('KeyA', true);
-    frame(Math.round(3.5 / DT));
-    key('KeyA', false);
-    frame(60);
-    assert.ok(rig.body.onGround && rig.body.body.actualVelocity.length() < 0.01);
-
     const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' };
+    cutaway.update(0, camera, target.position, true);
     piers.children[0].material.onBeforeCompile(shader);
     const focus = shader.uniforms.cutFocus.value;
     const up = shader.uniforms.cutUp.value;
@@ -1066,7 +1070,7 @@ await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐',
     const chest = new THREE.Vector3(), direction = new THREE.Vector3(), fragment = new THREE.Vector3();
     const delta = new THREE.Vector3(), horizontal = new THREE.Vector3();
     const ray = new THREE.Raycaster();
-    const check = (label) => {
+    const check = (label, clearSightline = false) => {
       chest.copy(target.position).y += 0.9;
       chest.project(camera);
       assert.ok(focus.z > 0.3 && Math.abs(chest.x) < 0.85 && Math.abs(chest.y) < 0.85
@@ -1081,6 +1085,7 @@ await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐',
           fragment.copy(hit.point).applyMatrix4(camera.matrixWorldInverse);
           const depth = -fragment.z;
           if (depth < camera.near) continue;
+          assert.ok(!clearSightline, `${label}：真实柱面挡住视线`);
           delta.set(focus.x, focus.y, -focus.z).sub(fragment);
           horizontal.copy(fragment).addScaledVector(up, -fragment.dot(up));
           const inFront = depth < focus.z - Math.min(params.z, focus.z * 0.3) || delta.dot(horizontal) > 0;
@@ -1091,6 +1096,38 @@ await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐',
         }
       }
     };
+    const hold = (seconds, ...keys) => {
+      for (const code of keys) key(code, true);
+      frame(Math.round(seconds / DT));
+      for (const code of keys) key(code, false);
+    };
+    if (secondRoute) {
+      frame(60);
+      mouse(190, 0);
+      hold(4.8, 'KeyW');
+      hold(1, 'KeyA');
+      hold(5.2, 'ShiftLeft', 'KeyW');
+      hold(1.5, 'KeyA');
+      mouse(325, 90);
+      hold(3, 'KeyA');
+      mouse(420, 160);
+      mouse(180, -80);
+      hold(1.6, 'KeyW');
+      frame(60);
+      assert.ok(rig.body.onGround && rig.body.body.actualVelocity.length() < 0.01);
+      check('W1.6', true);
+      assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
+      cutaway.reset();
+      follow.dispose();
+      physics.clear();
+      return `最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
+    }
+    mouse(initialYawOffset / -sensitivity, 0);
+    hold(6.4, 'KeyW', 'ShiftLeft');
+    assert.ok(target.position.z < -8 && rig.body.onGround);
+    hold(3.5, 'KeyA');
+    frame(60);
+    assert.ok(rig.body.onGround && rig.body.body.actualVelocity.length() < 0.01);
     mouse(85, 105);
     check('+85,+105');
     mouse(280, 0);
@@ -1101,17 +1138,23 @@ await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐',
     const depth = focus.z;
     if (initialYawOffset !== 0) {
       assert.ok(boom < 0.3 && follow.pitch > 0.1, '应覆盖抬镜时的压缩机位');
+      const replayPitch = follow.pitch;
       for (const pitch of [-0.25, -0.1, 0, 0.07, 0.1, 0.2, 0.3, 0.42]) {
         mouse(0, (follow.pitch - pitch) / sensitivity);
         check(`pitch=${pitch}`);
       }
+      mouse(0, (follow.pitch - replayPitch) / sensitivity);
+      key('KeyW', true);
+      frame(15);
+      key('KeyW', false);
     }
+    assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
     cutaway.reset();
     follow.dispose();
     physics.clear();
-    return `boom ${boom.toFixed(3)} m / focus ${depth.toFixed(3)} m`;
+    return `boom ${boom.toFixed(3)} m / focus ${depth.toFixed(3)} m / 最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
   };
-  return `默认出发 ${run(0)}；偏航出发 ${run(-0.33)}`;
+  return `默认出发 ${run(0)}；偏航出发 ${run(-0.33)}；第二条跑法 ${run(0, true)}`;
 });
 
 let failed = 0;

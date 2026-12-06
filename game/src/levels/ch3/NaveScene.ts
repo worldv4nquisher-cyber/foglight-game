@@ -125,6 +125,7 @@ export class NaveScene extends BaseScene {
     this.scene.add(chapel);
     const piers = chapel.getObjectByName(CLOISTER_PIERS);
     if (piers) this.pierCutaway = new OcclusionCutaway(piers);
+    this.follow.sightlineColliders = this.physics.colliders.filter((c) => c.name === CLOISTER_PIERS);
     this.colliders = addNaveColliders(this.physics);
     this.colliders.sync(this.puzzles);
 
