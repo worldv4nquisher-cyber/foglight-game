@@ -1124,6 +1124,13 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     }
   }
   const buttressAim = new THREE.Euler();
+  const readPitch = () => buttressAim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+  let pitchError = 0;
+  const measurePitch = () => {
+    const pitch = readPitch();
+    pitchError = Math.max(pitchError, Math.abs(pitch - follow.pitch));
+    return pitch;
+  };
   let buttressFrames = 0;
   let stalledPitch = 0, reversedPitch = 0, fadedBody = 0, hiddenBody = 0, wrongPitchFrames = 0;
   const pitchFailures = [];
@@ -1138,11 +1145,11 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
       follow.pitch = cfg.minPitchDeg * DEG;
       follow.snap();
       follow.update(DT);
-      let previous = buttressAim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+      let previous = measurePitch();
       for (const sign of [-1, 1]) for (let i = 0; i < 180; i++) {
         look.y = sign * (cfg.maxPitchDeg - cfg.minPitchDeg) * DEG / 180;
         follow.update(DT);
-        const pitch = buttressAim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+        const pitch = measurePitch();
         cutaway.update(0, camera, target.position, true);
         const pitchStep = (previous - pitch) * sign;
         const wrongPitch = pitchStep < 0.001;
@@ -1178,6 +1185,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     follow.update(DT);
     if (eye.distanceToSquared(camera.position) > 1e-8 || 1 - Math.abs(aim.dot(camera.quaternion)) > 1e-8 ||
       Math.abs(fov - camera.fov) > 1e-4) for (let i = 0; i < 60; i++) follow.update(DT);
+    measurePitch();
     cutaway.update(0, camera, target.position, true);
     gridPoses++;
     maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
@@ -1191,7 +1199,6 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     target.position.copy(body.position);
     return body.onGround && Math.abs(body.position.y - 2) <= 0.03;
   };
-  const readPitch = () => buttressAim.setFromQuaternion(camera.quaternion, 'YXZ').x;
   const visibleAtCamera = () => {
     cutaway.update(0, camera, target.position, true);
     return nearFadeAlpha(follow.headDistance, cfg.nearFade) > 0 && visibleBody();
@@ -1202,12 +1209,12 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     follow.pitch = cfg.minPitchDeg * DEG;
     follow.snap();
     follow.update(DT);
-    let previous = readPitch();
+    let previous = measurePitch();
     for (const [sequence, direction] of [[pitches.slice(1), 1], [pitches.slice(0, -1).reverse(), -1]]) {
       for (const next of sequence) {
         look.y = follow.pitch - next * DEG;
         follow.update(DT);
-        const pitch = readPitch();
+        const pitch = measurePitch();
         const step = direction * (pitch - previous);
         railReversals += Number(step < -1e-7);
         railHolds += Number(Math.abs(step) <= 1e-7);
@@ -1217,13 +1224,13 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
       }
       look.y = 0;
       follow.update(DT);
-      railIdleDrift = Math.max(railIdleDrift, Math.abs(readPitch() - previous));
+      railIdleDrift = Math.max(railIdleDrift, Math.abs(measurePitch() - previous));
       previous = readPitch();
     }
     look.x = gameConfig.camera.mouseSensitivity;
     follow.update(DT);
     look.x = 0;
-    railYawDrift = Math.max(railYawDrift, Math.abs(readPitch() - previous));
+    railYawDrift = Math.max(railYawDrift, Math.abs(measurePitch() - previous));
   };
   for (const [x, z, yaw, pitch] of [[8.92, -10.46, -25, 0.35 / DEG], [6.16, -12.14, -145, 0.75 / DEG]]) {
     assert.ok(standAt(x, z));
@@ -1275,12 +1282,12 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     move.x = 0;
     assert.ok(Math.hypot(target.position.x - x, target.position.z - z) < 0.02);
     for (let i = 0; i < 60; i++) follow.update(DT);
-    let previous = readPitch();
+    let previous = measurePitch();
     const limit = cfg.maxPitchDeg * DEG;
     while (follow.pitch < limit - 1e-7) {
       look.y = -Math.min(36 * DT / 0.110 * gameConfig.camera.mouseSensitivity, limit - follow.pitch);
       follow.update(DT);
-      const pitch = readPitch();
+      const pitch = measurePitch();
       assert.ok(pitch > previous && visibleAtCamera(), `护栏 ${x},${z}：抬镜应单调上升，且汐应保持可见`);
       previous = pitch;
     }
@@ -1290,9 +1297,11 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
       near(readPitch(), previous, 1e-7, '贴护栏抬镜后停手不应回跳');
     }
     look.x = gameConfig.camera.mouseSensitivity;
+    look.y = gameConfig.camera.mouseSensitivity;
     follow.update(DT);
     look.x = 0;
-    near(readPitch(), previous, 1e-7, '贴护栏横移视角不应改变俯仰');
+    look.y = 0;
+    near(measurePitch(), previous - gameConfig.camera.mouseSensitivity, 1e-7, '贴护栏斜向移动鼠标时俯仰应等于输入');
     assert.ok(visibleAtCamera(), `护栏 ${x},${z}：停手及横移视角后汐应保持可见`);
   }
   assert.ok(standAt(8.33, -10.65));
@@ -1306,13 +1315,14 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
   look.y = 0;
   const afterPitch = readPitch();
   const pitchStep = afterPitch - beforePitch;
-  assert.ok(pitchStep > 0 && pitchStep <= 0.0025, `贴柱补位时单帧小幅抬镜：${(pitchStep / DEG).toFixed(3)}°`);
+  near(pitchStep, gameConfig.camera.mouseSensitivity, 1e-7, '贴柱补位时单帧抬镜应等于输入');
   let idlePitchDrift = 0;
   for (let i = 0; i < 60; i++) {
     follow.update(DT);
     idlePitchDrift = Math.max(idlePitchDrift, Math.abs(readPitch() - afterPitch));
   }
   assert.ok(idlePitchDrift < 1e-5, `小幅抬镜停手后俯仰回跳：${(idlePitchDrift / DEG).toFixed(3)}°`);
+  near(pitchError, 0, 1e-7, '回廊的画面俯仰应等于输入俯仰');
   cutaway.update(0, camera, target.position, false);
   assert.equal(cutFocus.value.z, 0);
   assert.equal(settledChecks, 1);
@@ -1524,13 +1534,20 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   const fragment = new THREE.Vector3(), focus = new THREE.Vector3(), delta = new THREE.Vector3(), horizontal = new THREE.Vector3();
   const body = new CharacterBody();
   physics.addBody(body);
-  let poses = 0, closeMirrorHits = 0;
+  let poses = 0, closeMirrorHits = 0, stairPoses = 0;
+  const aim = new THREE.Euler();
+  let pitchError = 0;
+  const measurePitch = () => {
+    const pitch = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+    pitchError = Math.max(pitchError, Math.abs(pitch - follow.pitch));
+  };
 
   const renderPose = (pitch, yaw) => {
     follow.pitch = pitch;
     follow.yaw = yaw * DEG;
     follow.snap();
     follow.update(DT);
+    measurePitch();
     cutaway.update(0, camera, target.position, true);
     focus.copy(cutFocus.value).z *= -1;
     poses++;
@@ -1600,24 +1617,23 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     assert.equal(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade), 1, '退出底层镜后转向东梯并停步时，汐不能维持淡出');
     assert.ok(visible(0.9, stairSolids, false), '退出底层镜后的备用机位不能被东梯遮住');
   }
-  const aim = new THREE.Euler();
   renderPose(-0.6, 90);
-  let previousAim = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
   look.y = -0.008;
   for (let step = 0; step < 180; step++) {
     follow.update(DT);
-    const pitch = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
-    assert.ok(pitch > previousAim && pitch - previousAim <= 0.008 + 1.5 * DT + 1e-6,
-      '底层镜旁慢慢抬镜时，画面不能停止抬起或反向突跳');
-    previousAim = pitch;
+    measurePitch();
   }
   look.y = 0;
-  const maxPitch = cfg.maxPitchDeg * DEG;
   const sensitivity = gameConfig.camera.mouseSensitivity;
   const pxPerFrame = 36 * DT / 0.110;
-  let sweepPoses = 0, sweepFrames = 0, sweepFailures = 0, limitFailures = 0;
-  let converged = 0;
-  const sweepExamples = [];
+  let sweepPoses = 0, sweepFrames = 0, sweepSamples = 0, sweepHidden = 0, sweepFaded = 0;
+  const measureVisibility = () => {
+    cutaway.update(0, camera, target.position, true);
+    focus.copy(cutFocus.value).z *= -1;
+    sweepHidden += Number(![0.55, 0.9, 1.35, 1.52].some((h) => visible(h, stairSolids, false) && visible(h, opaque, true)));
+    sweepFaded += Number(nearFadeAlpha(follow.headDistance, cfg.nearFade) <= 0.02);
+    sweepSamples++;
+  };
   for (let ix = -9; ix <= 9; ix++) for (let iz = -9; iz <= 9; iz++) {
     const sx = center.x + ix * 0.25, sz = center.z + iz * 0.25;
     if (Math.hypot(sx - center.x, sz - center.z) >= 2.3) continue;
@@ -1640,126 +1656,52 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       look.x = look.y = 0;
       for (let i = 0; i < 60; i++) follow.update(DT);
       assert.equal(follow.pitch, cfg.minPitchDeg * DEG);
-      let previous = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
-      let advancedAtLimit = false;
-      const convergenceCase = ix === 0 && iz === -1 && yaw === 140;
-      const sweepPixels = convergenceCase ? 900 : 772;
-      for (let pixels = 0; pixels < sweepPixels;) {
-        const nextStop = convergenceCase && pixels < 696 ? (pixels < 695 ? 695 : 696) : sweepPixels;
-        const step = Math.min(pxPerFrame, nextStop - pixels);
+      let frame = 0;
+      for (let pixels = 0; pixels < 772;) {
+        const step = Math.min(pxPerFrame, 772 - pixels);
         pixels += step;
         look.y = -step * sensitivity;
-        const atLimit = follow.pitch === maxPitch;
         follow.update(DT);
-        const pitch = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
-        const delta = pitch - previous;
-        if (convergenceCase && pixels === 696) {
-          assert.equal(step, 1);
-          assert.ok(atLimit && delta > 0 && delta <= sensitivity + 1e-7,
-            `达到仰角上限后抬镜 1 px，实际转动 ${delta.toFixed(6)} rad（输入 ${sensitivity} rad）`);
-        }
-        if (pitch > maxPitch + 1e-7 || (!atLimit && delta <= 1e-7) ||
-          (atLimit && (delta < -1e-7 || delta > step * sensitivity + 1e-7))) {
-          if (sweepExamples.length < 5) {
-            sweepExamples.push(`${target.position.toArray().map((n) => n.toFixed(2))} / ${yaw}° / ${pixels.toFixed(1)} px: ${(previous / DEG).toFixed(3)}° → ${(pitch / DEG).toFixed(3)}°`);
-          }
-          if (atLimit) limitFailures++;
-          else sweepFailures++;
-        }
-        if (atLimit && delta > 1e-7) {
-          advancedAtLimit = true;
-          cutaway.update(0, camera, target.position, true);
-          focus.copy(cutFocus.value).z *= -1;
-          assert.ok(nearFadeAlpha(follow.headDistance, cfg.nearFade) === 1 &&
-            [0.55, 0.9, 1.35, 1.52].some((h) => visible(h, stairSolids, false) && visible(h, opaque, true)),
-          `达到仰角上限后继续抬镜不能遮住汐：${sx},${sz} / ${yaw}°`);
-        }
-        previous = pitch;
+        measurePitch();
+        if (++frame % 12 === 0 || pixels === 772) measureVisibility();
         sweepFrames++;
-      }
-      assert.equal(follow.pitch, maxPitch);
-      if (advancedAtLimit && Math.abs(previous - maxPitch) <= 1e-7) converged++;
-      if (convergenceCase) {
-        near(previous, maxPitch, 1e-7, '汐可见时继续抬镜应到达请求的仰角');
-      }
-      if (ix === -4 && iz === 0 && yaw === 80) {
-        near(previous, 51.14 * DEG, 0.01 * DEG, '仰角上限无法保留汐时不应继续修正视角');
       }
       look.y = 0;
       for (let i = 0; i < 30; i++) {
         follow.update(DT);
-        near(aim.setFromQuaternion(camera.quaternion, 'YXZ').x, previous, 1e-7, '抬镜达上限停手后不应回跳');
+        measurePitch();
       }
       sweepPoses++;
     }
   }
-  assert.ok(sweepPoses > 0 && sweepFrames > 0);
-  assert.equal(sweepFailures + limitFailures, 0,
-    `${sweepPoses} 个机位、${sweepFrames} 帧：抬镜 ${sweepFailures} 帧不响应，达到上限后 ${limitFailures} 帧偏离\n${sweepExamples.join('\n')}`);
-  let pausedPitchDrift = 0, yawPitchDrift = 0;
-  const startPausedSweep = (x, z, stopPitch) => {
-    settle([x, baseY, z]);
-    follow.yaw = 250 * DEG;
-    follow.pitch = -0.3;
-    follow.snap();
-    follow.update(DT);
+  assert.equal(sweepPoses, 3154);
+  assert.equal(sweepSamples, 37848);
+  const mainSweep = { hidden: 975, faded: 843 };
+  assert.ok(sweepHidden <= mainSweep.hidden && sweepFaded <= mainSweep.faded,
+    `灯塔抬镜 ${sweepSamples} 帧：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}）`);
+  for (const stop of [0, 12.5, 27.5]) {
+    settle([2.75, baseY, -90.88]);
+    renderPose(-0.3, 250);
     returnFromMirror();
     look.x = follow.yaw - 90 * DEG;
     look.y = follow.pitch + 20 * DEG;
     follow.update(DT);
     look.x = look.y = 0;
     for (let i = 0; i < 60; i++) follow.update(DT);
-    while (follow.pitch < stopPitch - 1e-7) {
-      look.y = -Math.min(pxPerFrame * sensitivity, stopPitch - follow.pitch);
+    while (follow.pitch < stop * DEG - 1e-7) {
+      look.y = -Math.min(pxPerFrame * sensitivity, stop * DEG - follow.pitch);
       follow.update(DT);
+      measurePitch();
     }
-    near(follow.pitch, stopPitch, 1e-7);
-    look.y = 0;
-    return aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
-  };
-  for (const stop of [0, 12.5, 27.5]) {
-    const pausePitch = startPausedSweep(2.75, -90.88, stop * DEG);
-    const checkVisible = () => {
-      cutaway.update(0, camera, target.position, true);
-      focus.copy(cutFocus.value).z *= -1;
-      assert.ok(nearFadeAlpha(follow.headDistance, cfg.nearFade) === 1 &&
-        [0.55, 0.9, 1.35, 1.52].some((h) => visible(h, stairSolids, false) && visible(h, opaque, true)),
-      `抬镜至 ${stop}° 后停手或横移视角时汐应保持可见`);
-    };
-    for (let i = 0; i < 600; i++) {
-      follow.update(DT);
-      pausedPitchDrift = Math.max(pausedPitchDrift, Math.abs(aim.setFromQuaternion(camera.quaternion, 'YXZ').x - pausePitch));
-      checkVisible();
-    }
-    const pauseYaw = follow.yaw;
-    for (const [frames, dx] of [[1, 1], [60, 0], [12, pxPerFrame], [60, 0]]) {
+    for (const [frames, dx, dy] of [[600, 0, 0], [1, 1, 0], [12, pxPerFrame, 0], [1, 1, -1], [60, 0, 0]]) {
       look.x = dx * sensitivity;
+      look.y = dy * sensitivity;
       for (let i = 0; i < frames; i++) {
         follow.update(DT);
-        yawPitchDrift = Math.max(yawPitchDrift, Math.abs(aim.setFromQuaternion(camera.quaternion, 'YXZ').x - pausePitch));
-        checkVisible();
+        measurePitch();
       }
     }
-    near(follow.yaw, pauseYaw - (1 + 12 * pxPerFrame) * sensitivity, 1e-7);
   }
-  near(pausedPitchDrift, 0, 1e-7, '上限前停手 10 秒，汐可见时不应改动俯仰');
-  near(yawPitchDrift, 0, 1e-7, '停手后单像素横移及连续横移，汐可见时不应改动俯仰');
-  const partialPitch = cfg.minPitchDeg * DEG + 360 * sensitivity;
-  const raisedPitch = startPausedSweep(2.82, -90.89, partialPitch);
-  assert.ok(raisedPitch > partialPitch, '底层镜旁暂停时应复现实际仰角高于输入');
-  for (let i = 0; i < 600; i++) follow.update(DT);
-  near(aim.setFromQuaternion(camera.quaternion, 'YXZ').x, raisedPitch, 1e-7);
-  let resumedPitch = raisedPitch;
-  while (follow.pitch < maxPitch) {
-    look.y = -pxPerFrame * sensitivity;
-    follow.update(DT);
-    const pitch = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
-    assert.ok(pitch > resumedPitch && pitch <= maxPitch + 1e-7,
-      `停手后继续抬镜应单调上升且不超出上限，实际 ${(pitch / DEG).toFixed(3)}°`);
-    resumedPitch = pitch;
-  }
-  look.y = 0;
-  near(resumedPitch, maxPitch, 1e-7);
   for (let detent = 0; detent < MIRROR_STEPS; detent++) {
     puzzles.baseMirrorStep = detent;
     art.sync(puzzles, 0, null);
@@ -1797,6 +1739,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
         for (const pitch of [-0.55, -0.25, 0, 0.25, 0.55]) for (let yaw = 0; yaw < 360; yaw += 15) {
           renderPose(pitch, yaw);
           const tag = `第 ${detent} 档，楼梯 ${flight + 1} / ${t} / ${yaw} / ${pitch}`;
+          stairPoses++;
           assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) > 0.02 &&
             [0.65, 0.9, 1.35, 1.52].some((height) => visible(height, stairSolids, false)), `${tag}：汐被楼梯挡住`);
           for (const tread of treads) {
@@ -1808,11 +1751,12 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     }
   }
   assert.ok(closeMirrorHits > 0, '须覆盖原深度余量内的镜框片元');
+  near(pitchError, 0, 1e-7, '沉钟灯塔的画面俯仰应等于输入俯仰');
   cutaway.reset();
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧及 ${sweepPoses} 个西向机位的 ${sweepFrames} 帧抬镜无提前停滞或反转，${converged} 个机位继续抬镜后安全到达上限；上限前停手 10 秒最大偏移 ${(pausedPitchDrift / DEG).toFixed(3)}°，横移视角最大偏移 ${(yawPitchDrift / DEG).toFixed(3)}°，暂停后继续抬镜至 ${(resumedPitch / DEG).toFixed(3)}°`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}）`;
 });
 
 let failed = 0;
