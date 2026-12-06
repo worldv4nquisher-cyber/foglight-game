@@ -346,8 +346,9 @@ export class CameraFollowSystem {
     const previousAim = this.lowerPivotInTightSpace && this.initialized && !this.blending
       ? euler.setFromQuaternion(this.live.quaternion, 'YXZ').x : undefined;
     const previousPitch = this.pitch;
+    const minPitch = cfg.minPitchDeg * DEG, maxPitch = cfg.maxPitchDeg * DEG;
     this.yaw -= look.x;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - look.y, cfg.minPitchDeg * DEG, cfg.maxPitchDeg * DEG);
+    this.pitch = THREE.MathUtils.clamp(this.pitch - look.y, minPitch, maxPitch);
     const zoom = input.getZoomDelta();
     if (zoom !== 0) this.distance = THREE.MathUtils.clamp(this.distance + zoom * cfg.zoomStep, cfg.minDistance, cfg.maxDistance);
 
@@ -719,9 +720,17 @@ export class CameraFollowSystem {
     if (previousAim !== undefined && this.indoor && !this.observing) {
       euler.setFromQuaternion(this.live.quaternion, 'YXZ');
       const inputPitch = this.pitch - previousPitch;
-      const limit = 1.5 * dt;
-      const correction = inputPitch === 0 ? THREE.MathUtils.clamp(euler.x - previousAim, -limit, limit) : 0;
-      euler.x = THREE.MathUtils.clamp(previousAim + inputPitch + correction, -Math.PI / 2 + 1e-3, Math.PI / 2 - 1e-3);
+      const aimLimit = Math.PI / 2 - 1e-3;
+      let pitch = previousAim;
+      if (inputPitch !== 0) {
+        const remainingInput = inputPitch > 0 ? maxPitch - previousPitch : previousPitch - minPitch;
+        const remainingAim = aimLimit - Math.sign(inputPitch) * previousAim;
+        pitch += inputPitch * Math.min(1, remainingAim / remainingInput);
+      } else if (look.y === 0 && !(still && this.pitch === maxPitch)) {
+        const correctionLimit = 1.5 * dt;
+        pitch += THREE.MathUtils.clamp(euler.x - previousAim, -correctionLimit, correctionLimit);
+      }
+      euler.x = THREE.MathUtils.clamp(pitch, -aimLimit, aimLimit);
       this.live.quaternion.setFromEuler(euler);
     }
   }

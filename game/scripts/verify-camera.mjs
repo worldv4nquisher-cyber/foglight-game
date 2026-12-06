@@ -1532,6 +1532,67 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     previousAim = pitch;
   }
   look.y = 0;
+  const maxPitch = cfg.maxPitchDeg * DEG;
+  const sensitivity = gameConfig.camera.mouseSensitivity;
+  const pxPerFrame = 36 * DT / 0.110;
+  let sweepPoses = 0, sweepFrames = 0, sweepFailures = 0, limitFailures = 0;
+  const sweepExamples = [];
+  for (let ix = -9; ix <= 9; ix++) for (let iz = -9; iz <= 9; iz++) {
+    const sx = center.x + ix * 0.25, sz = center.z + iz * 0.25;
+    if (Math.hypot(sx - center.x, sz - center.z) >= 2.3) continue;
+    body.teleport(point.set(sx, baseY + 0.08, sz));
+    for (let i = 0; i < 30; i++) physics.step(DT);
+    if (!body.onGround || Math.abs(body.position.y - baseY) > 2.2 ||
+      Math.hypot(body.position.x - center.x, body.position.z - center.z) >= 2.3 ||
+      Math.hypot(body.position.x - sx, body.position.z - sz) > 0.06) continue;
+    target.position.copy(body.position);
+    for (let yaw = 0; yaw <= 180; yaw += 10) {
+      follow.yaw = 250 * DEG;
+      follow.pitch = -0.3;
+      follow.snap();
+      follow.update(DT);
+      follow.enterPuzzleView(mirrorView, { fov: 55, freeLook: false });
+      for (let i = 0; i < 48; i++) follow.update(DT);
+      follow.exitPuzzleView();
+      for (let i = 0; i < 48; i++) follow.update(DT);
+      assert.ok(!follow.blending);
+      look.x = follow.yaw - yaw * DEG;
+      look.y = 1;
+      follow.update(DT);
+      look.x = look.y = 0;
+      for (let i = 0; i < 60; i++) follow.update(DT);
+      assert.equal(follow.pitch, cfg.minPitchDeg * DEG);
+      let previous = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+      for (let pixels = 0; pixels < 772;) {
+        const step = Math.min(pxPerFrame, 772 - pixels);
+        pixels += step;
+        look.y = -step * sensitivity;
+        const atLimit = follow.pitch === maxPitch;
+        follow.update(DT);
+        const pitch = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+        const delta = pitch - previous;
+        if ((!atLimit && delta <= 1e-7) || (atLimit && Math.abs(delta) > 1e-7)) {
+          if (sweepExamples.length < 5) {
+            sweepExamples.push(`${target.position.toArray().map((n) => n.toFixed(2))} / ${yaw}° / ${pixels.toFixed(1)} px: ${(previous / DEG).toFixed(3)}° → ${(pitch / DEG).toFixed(3)}°`);
+          }
+          if (atLimit) limitFailures++;
+          else sweepFailures++;
+        }
+        previous = pitch;
+        sweepFrames++;
+      }
+      assert.equal(follow.pitch, maxPitch);
+      look.y = 0;
+      for (let i = 0; i < 30; i++) {
+        follow.update(DT);
+        near(aim.setFromQuaternion(camera.quaternion, 'YXZ').x, previous, 1e-7, '抬镜达上限停手后不应回跳');
+      }
+      sweepPoses++;
+    }
+  }
+  assert.ok(sweepPoses > 0 && sweepFrames > 0);
+  assert.equal(sweepFailures + limitFailures, 0,
+    `${sweepPoses} 个机位、${sweepFrames} 帧：抬镜 ${sweepFailures} 帧不响应，达到上限后 ${limitFailures} 帧偏离\n${sweepExamples.join('\n')}`);
   for (let detent = 0; detent < MIRROR_STEPS; detent++) {
     puzzles.baseMirrorStep = detent;
     art.sync(puzzles, 0, null);
@@ -1584,7 +1645,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧抬镜无停滞或反转`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧及 ${sweepPoses} 个西向机位的 ${sweepFrames} 帧抬镜无停滞或反转`;
 });
 
 let failed = 0;
