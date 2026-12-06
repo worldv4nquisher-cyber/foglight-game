@@ -20,8 +20,10 @@ import { buildTestCourse } from '@/world/testCourse';
 import { CharacterNearFade, nearFadeAlpha } from '@/render/nearFade';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
 import { buildChapelIsland, CLOISTER_PIERS } from '@/levels/ch3/chapel';
-import { cloisterCameraWeight, STAGES as CH3_STAGES } from '@/levels/ch3/layout';
+import { cloisterCameraWeight, STAGES as CH3_STAGES, TOWER_CENTER } from '@/levels/ch3/layout';
 import { addNaveColliders, NavePuzzles } from '@/levels/ch3/nave';
+import { BellTowerArt } from '@/levels/ch3/bellTowerArt';
+import { BASE_MIRROR_POS, BellTowerPuzzles, MIRROR_BODY_HEIGHT, MIRROR_BODY_RADIUS, MIRROR_STEPS } from '@/levels/ch3/bellTower';
 
 const cfg = gameplay.camera;
 const DEG = Math.PI / 180;
@@ -1155,6 +1157,157 @@ await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐',
     return `boom ${boom.toFixed(3)} m / focus ${depth.toFixed(3)} m / 最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
   };
   return `默认出发 ${run(0)}；偏航出发 ${run(-0.33)}；第二条跑法 ${run(0, true)}`;
+});
+
+await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不遮住汐', () => {
+  const physics = new PhysicsSystem();
+  const root = buildChapelIsland(physics, false, false, true);
+  const puzzles = new BellTowerPuzzles();
+  puzzles.toggleWellSluice();
+  for (let i = 0; i < 240; i++) puzzles.fixedUpdate(DT);
+  const art = new BellTowerArt(undefined, puzzles);
+  root.add(art.root);
+  root.updateMatrixWorld(true);
+  const center = new THREE.Vector3(...BASE_MIRROR_POS);
+  const mirror = art.root.children.find((o) => o.isGroup && o.position.equals(center));
+  assert.ok(mirror);
+  const opaque = [];
+  mirror.traverse((o) => { if (o.isMesh && !o.material.transparent) opaque.push(o); });
+
+  const treads = [], stairSolids = [];
+  const m = new THREE.Matrix4(), inverse = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), scale = new THREE.Vector3();
+  const { x, baseY, z } = TOWER_CENTER;
+  for (const batch of root.children.filter((o) => o.isInstancedMesh)) {
+    for (let i = 0; i < batch.count; i++) {
+      batch.getMatrixAt(i, m);
+      m.premultiply(batch.matrixWorld).decompose(p, q, scale);
+      const tread = Math.abs(Math.abs(p.x - x) - 4.3) < 0.01 && Math.abs(scale.y - 0.24) < 0.01;
+      const rail = Math.abs(Math.abs(Math.abs(p.x - x) - 4.3) - 0.8) < 0.01 && scale.x <= 0.13 && scale.z <= 0.13;
+      if ((!tread && !rail) || p.y < baseY || p.y > baseY + 21 || Math.abs(p.z - z) > 3.51) continue;
+      const mesh = new THREE.Mesh(batch.geometry, batch.material);
+      mesh.matrixWorld.copy(m);
+      mesh.geometry.computeBoundingBox();
+      stairSolids.push(mesh);
+      if (tread) treads.push(mesh);
+    }
+  }
+  assert.equal(treads.length, 80);
+  assert.ok(stairSolids.length > treads.length);
+  const camera = new THREE.PerspectiveCamera(cfg.fov, 4 / 3, 0.1, 400);
+  const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics });
+  const chamber = new THREE.Box3(new THREE.Vector3(x - 5.3, baseY, z - 5.3), new THREE.Vector3(x + 5.3, baseY + 20, z + 5.3));
+  follow.indoorVolumes = [chamber];
+  follow.targetFramingWeight = (at) => chamber.containsPoint(at) ? 1 : 0;
+  const target = new THREE.Object3D();
+  follow.target = target;
+  const cutaway = new OcclusionCutaway(root);
+  cutaway.update(0, camera, target.position, true);
+  const shaderFor = (mesh) => {
+    const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' };
+    mesh.material.onBeforeCompile(shader);
+    return shader;
+  };
+  const mirrorShader = shaderFor(opaque[0]);
+  assert.match(mirrorShader.fragmentShader, /dot\(cutF - cutP, cutHorizontal\) > 0\.0/);
+  const { cutFocus, cutUp, cutParams, cutNearRange } = mirrorShader.uniforms;
+  const ray = new THREE.Raycaster();
+  const dir = new THREE.Vector3(), point = new THREE.Vector3(), projected = new THREE.Vector3();
+  const fragment = new THREE.Vector3(), focus = new THREE.Vector3(), delta = new THREE.Vector3(), horizontal = new THREE.Vector3();
+  const body = new CharacterBody();
+  physics.addBody(body);
+  let poses = 0, closeMirrorHits = 0;
+
+  const renderPose = (pitch, yaw) => {
+    follow.pitch = pitch;
+    follow.yaw = yaw * DEG;
+    follow.snap();
+    follow.update(DT);
+    cutaway.update(0, camera, target.position, true);
+    focus.copy(cutFocus.value).z *= -1;
+    poses++;
+  };
+  const visible = (height, meshes, vertical) => {
+    point.copy(target.position).y += height;
+    projected.copy(point).project(camera);
+    if (Math.max(Math.abs(projected.x), Math.abs(projected.y), Math.abs(projected.z)) >= 1) return null;
+    dir.subVectors(point, camera.position);
+    ray.far = dir.length();
+    ray.set(camera.position, dir.normalize());
+    const [w, h, margin, feet] = cutParams.value;
+    const up = cutUp.value;
+    return !ray.intersectObjects(meshes, false).some(({ point: hit }) => {
+      fragment.copy(hit).applyMatrix4(camera.matrixWorldInverse);
+      const depth = -fragment.z;
+      if (depth < camera.near) return false;
+      const oldDepth = depth < -focus.z - Math.min(margin, -focus.z * 0.3);
+      if (vertical && !oldDepth) closeMirrorHits++;
+      const t = Math.max(depth / -focus.z, 0.01);
+      const rim = Math.hypot((fragment.x / t - focus.x) / w, (fragment.y / t - focus.y) / h);
+      delta.subVectors(focus, fragment);
+      horizontal.copy(fragment).addScaledVector(up, -fragment.dot(up));
+      return !(-focus.z > 0.3 && (oldDepth || vertical && delta.dot(horizontal) > 0) && delta.dot(up) < feet &&
+        (rim <= 0.75 || depth <= cutNearRange.value.x));
+    });
+  };
+  const settle = (at) => {
+    body.teleport(new THREE.Vector3(...at).add(new THREE.Vector3(0, 0.08, 0)));
+    for (let i = 0; i < 30; i++) physics.step(DT);
+    assert.ok(body.onGround);
+    target.position.copy(body.position);
+  };
+  for (let detent = 0; detent < MIRROR_STEPS; detent++) {
+    puzzles.baseMirrorStep = detent;
+    art.sync(puzzles, 0, null);
+    mirror.updateMatrixWorld(true);
+    for (const part of opaque) {
+      const vertices = part.geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        point.fromBufferAttribute(vertices, i).applyMatrix4(part.matrixWorld).sub(center);
+        assert.ok(Math.hypot(point.x, point.z) <= MIRROR_BODY_RADIUS + 1e-6 && point.y >= -1e-6 &&
+          point.y <= MIRROR_BODY_HEIGHT + 1e-6, '底层镜的实体几何须包含在角色碰撞体内');
+      }
+    }
+    for (const zOffset of [0.52, 0.14, -0.2, -0.76]) {
+      settle([2.22, baseY, center.z + zOffset]);
+      for (const pitch of [-0.42, -0.3, -0.1, 0.15]) for (let yaw = 60; yaw <= 120; yaw += 5) {
+        renderPose(pitch, yaw);
+        for (const height of [0.65, 0.9, 1.35]) {
+          assert.notEqual(visible(height, opaque, true), false, `第 ${detent} 档，${zOffset} / ${yaw} / ${pitch}：真实镜面遮住汐`);
+        }
+      }
+    }
+    settle([2.3063, baseY, -90.3619]);
+    renderPose(0.65, 15);
+    assert.ok(visible(0.9, opaque, true), '贴镜仰视时镜座不能挡住汐');
+    assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) > 0.5, '贴镜不能挤没汐');
+    settle([2.2947, baseY, -89.2038]);
+    renderPose(0.65, 45);
+    assert.ok(visible(0.65, stairSolids, false) && visible(0.9, stairSolids, false), '从东梯下仰视时踏步和扶手不能挡住汐');
+    assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) > 0.5, '东梯不能挤没汐');
+
+    for (let flight = 0; flight < 5; flight++) {
+      const side = flight % 2 === 0 ? 1 : -1;
+      for (const t of [0.15, 0.5, 0.85, 0.96]) {
+        settle([x + side * 4.3, baseY + 4 * (flight + t), z - side * (7 * t - 3.5)]);
+        for (const pitch of [-0.55, -0.25, 0, 0.25, 0.55]) for (let yaw = 0; yaw < 360; yaw += 15) {
+          renderPose(pitch, yaw);
+          const tag = `第 ${detent} 档，楼梯 ${flight + 1} / ${t} / ${yaw} / ${pitch}`;
+          assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) > 0.02 &&
+            [0.65, 0.9, 1.35, 1.52].some((height) => visible(height, stairSolids, false)), `${tag}：汐被楼梯挡住`);
+          for (const tread of treads) {
+            point.copy(camera.position).applyMatrix4(inverse.copy(tread.matrixWorld).invert());
+            assert.ok(!tread.geometry.boundingBox.containsPoint(point), `${tag}：相机穿进楼梯踏步`);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(closeMirrorHits > 0, '须覆盖原深度余量内的镜框片元');
+  cutaway.reset();
+  follow.dispose();
+  art.dispose();
+  physics.clear();
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视`;
 });
 
 let failed = 0;
