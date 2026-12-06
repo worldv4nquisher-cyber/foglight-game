@@ -25,6 +25,7 @@ const CLOSE_VIEW_TILTS = [-0.3, 0, 0.3];
 const VISIBLE_VIEW_TILTS = [0, -0.4, -0.8, -1.2, 0.4];
 const VISIBLE_VIEW_YAWS = [0, -0.4, 0.4, -0.8, 0.8, -1.3, 1.3];
 const BODY_SAMPLE_HEIGHTS = [0.9, cfg.pivotHeight, 0.55];
+const HELD_PITCH_SAMPLE_HEIGHTS = [...BODY_SAMPLE_HEIGHTS, 1.52];
 const FOV_WIDEN_RATE = 6;
 const FOV_WIDEN_RISE = 2;
 const framingDir = new THREE.Vector3();
@@ -719,7 +720,8 @@ export class CameraFollowSystem {
       }
     }
     if (previousAim !== undefined && this.indoor && !this.observing) {
-      if (!still) this.holdIndoorPitch = look.y !== 0 && look.x === 0 && move.x === 0 && move.y === 0 && zoom === 0;
+      const stationary = move.x === 0 && move.y === 0 && zoom === 0;
+      if (look.y !== 0 || !stationary) this.holdIndoorPitch = look.y !== 0 && look.x === 0 && stationary;
       euler.setFromQuaternion(this.live.quaternion, 'YXZ');
       const inputPitch = this.pitch - previousPitch;
       const aimLimit = Math.PI / 2 - 1e-3;
@@ -740,10 +742,10 @@ export class CameraFollowSystem {
       } else if (look.y === 0 && !(still && this.pitch === maxPitch)) {
         const framedPitch = euler.x;
         let visibleAtPreviousAim = false;
-        if (still && this.holdIndoorPitch && physics) {
+        if (this.holdIndoorPitch && physics) {
           euler.x = previousAim;
           this.live.quaternion.setFromEuler(euler);
-          visibleAtPreviousAim = this.hasVisibleBody(physics, tp);
+          visibleAtPreviousAim = this.hasVisibleBody(physics, tp, HELD_PITCH_SAMPLE_HEIGHTS, 0);
         }
         const correctionLimit = 1.5 * dt;
         if (!visibleAtPreviousAim) {
@@ -755,10 +757,10 @@ export class CameraFollowSystem {
     } else this.holdIndoorPitch = false;
   }
 
-  private hasVisibleBody(physics: PhysicsSystem, target: THREE.Vector3): boolean {
+  private hasVisibleBody(physics: PhysicsSystem, target: THREE.Vector3, heights = BODY_SAMPLE_HEIGHTS, radius = 0.015): boolean {
     framingQ.copy(this.live.quaternion).invert();
     const halfHeight = Math.tan(this.live.fov * DEG / 2) * 0.95;
-    for (const height of BODY_SAMPLE_HEIGHTS) {
+    for (const height of heights) {
       bodySample.copy(target).y += height;
       bodyRay.subVectors(this.live.position, bodySample);
       cameraSpace.copy(bodyRay).negate().applyQuaternion(framingQ);
@@ -766,7 +768,7 @@ export class CameraFollowSystem {
       if (depth <= this.camera.near || Math.abs(cameraSpace.y) >= depth * halfHeight ||
         Math.abs(cameraSpace.x) >= depth * halfHeight * this.camera.aspect) continue;
       const range = bodyRay.length();
-      if (physics.sphereCast(bodySample, bodyRay.multiplyScalar(1 / range), 0.015, range) >= range) return true;
+      if (physics.sphereCast(bodySample, bodyRay.multiplyScalar(1 / range), radius, range) >= range) return true;
     }
     return false;
   }

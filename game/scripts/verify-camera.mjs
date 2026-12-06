@@ -1619,9 +1619,9 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   assert.ok(sweepPoses > 0 && sweepFrames > 0);
   assert.equal(sweepFailures + limitFailures, 0,
     `${sweepPoses} 个机位、${sweepFrames} 帧：抬镜 ${sweepFailures} 帧不响应，达到上限后 ${limitFailures} 帧偏离\n${sweepExamples.join('\n')}`);
-  let pausedPitchDrift = 0;
-  for (const stop of [0, 12.5, 27.5]) {
-    settle([2.75, baseY, -90.88]);
+  let pausedPitchDrift = 0, yawPitchDrift = 0;
+  const startPausedSweep = (x, z, stopPitch) => {
+    settle([x, baseY, z]);
     follow.yaw = 250 * DEG;
     follow.pitch = -0.3;
     follow.snap();
@@ -1632,25 +1632,41 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     follow.update(DT);
     look.x = look.y = 0;
     for (let i = 0; i < 60; i++) follow.update(DT);
-    const stopPitch = stop * DEG;
     while (follow.pitch < stopPitch - 1e-7) {
       look.y = -Math.min(pxPerFrame * sensitivity, stopPitch - follow.pitch);
       follow.update(DT);
     }
     near(follow.pitch, stopPitch, 1e-7);
-    const pausePitch = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
     look.y = 0;
-    for (let i = 0; i < 600; i++) {
-      follow.update(DT);
-      pausedPitchDrift = Math.max(pausedPitchDrift, Math.abs(aim.setFromQuaternion(camera.quaternion, 'YXZ').x - pausePitch));
+    return aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+  };
+  for (const stop of [0, 12.5, 27.5]) {
+    const pausePitch = startPausedSweep(2.75, -90.88, stop * DEG);
+    const checkVisible = () => {
       cutaway.update(0, camera, target.position, true);
       focus.copy(cutFocus.value).z *= -1;
       assert.ok(nearFadeAlpha(follow.headDistance, cfg.nearFade) === 1 &&
         [0.55, 0.9, 1.35, 1.52].some((h) => visible(h, stairSolids, false) && visible(h, opaque, true)),
-      `抬镜至 ${stop}° 后停手时汐应保持可见`);
+      `抬镜至 ${stop}° 后停手或横移视角时汐应保持可见`);
+    };
+    for (let i = 0; i < 600; i++) {
+      follow.update(DT);
+      pausedPitchDrift = Math.max(pausedPitchDrift, Math.abs(aim.setFromQuaternion(camera.quaternion, 'YXZ').x - pausePitch));
+      checkVisible();
     }
+    const pauseYaw = follow.yaw;
+    for (const [frames, dx] of [[1, 1], [60, 0], [12, pxPerFrame], [60, 0]]) {
+      look.x = dx * sensitivity;
+      for (let i = 0; i < frames; i++) {
+        follow.update(DT);
+        yawPitchDrift = Math.max(yawPitchDrift, Math.abs(aim.setFromQuaternion(camera.quaternion, 'YXZ').x - pausePitch));
+        checkVisible();
+      }
+    }
+    near(follow.yaw, pauseYaw - (1 + 12 * pxPerFrame) * sensitivity, 1e-7);
   }
   near(pausedPitchDrift, 0, 1e-7, '上限前停手 10 秒，汐可见时不应改动俯仰');
+  near(yawPitchDrift, 0, 1e-7, '停手后单像素横移及连续横移，汐可见时不应改动俯仰');
   for (let detent = 0; detent < MIRROR_STEPS; detent++) {
     puzzles.baseMirrorStep = detent;
     art.sync(puzzles, 0, null);
@@ -1703,7 +1719,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧及 ${sweepPoses} 个西向机位的 ${sweepFrames} 帧抬镜无提前停滞或反转，${converged} 个机位继续抬镜后安全到达上限；上限前停手 10 秒最大偏移 ${(pausedPitchDrift / DEG).toFixed(3)}°`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧及 ${sweepPoses} 个西向机位的 ${sweepFrames} 帧抬镜无提前停滞或反转，${converged} 个机位继续抬镜后安全到达上限；上限前停手 10 秒最大偏移 ${(pausedPitchDrift / DEG).toFixed(3)}°，横移视角最大偏移 ${(yawPitchDrift / DEG).toFixed(3)}°`;
 });
 
 let failed = 0;
