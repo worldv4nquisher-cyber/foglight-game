@@ -956,7 +956,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     body.velocity.set(0, 0, 0);
     physics.step(DT);
   };
-  let poses = 0, blockedRays = 0, closeHits = 0, settledChecks = 0, maxYawOffset = 0;
+  let poses = 0, blockedRays = 0, closeHits = 0, settledChecks = 0, uphillChecks = 0, maxYawOffset = 0;
   for (const z of [3.55, 3.25, 3, 2.75, 2.5, 0.55, -2.6, -3, -3.35, -3.58, -8.5, -9, -9.5, -14.5, -15, -15.5]) {
     body.teleport(new THREE.Vector3(...CH3_STAGES.s1.spawn).add(new THREE.Vector3(0, 0.1, 0)));
     for (let i = 0; i < 30; i++) physics.step(DT);
@@ -966,7 +966,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
       walk(x, z, 80);
       assert.ok(body.onGround && body.position.x < 8.7);
       target.position.copy(body.position);
-      for (const pitch of [-0.55, -0.3, -0.1, 0]) for (let yaw = 0; yaw < 360; yaw += 5) {
+      for (const pitch of [cfg.minPitchDeg * DEG, -0.55, -0.3, -0.1, 0, 0.2, 0.42, 0.65, 0.8, cfg.maxPitchDeg * DEG]) for (let yaw = 0; yaw < 360; yaw += 5) {
         follow.pitch = pitch;
         follow.yaw = yaw * DEG;
         follow.snap();
@@ -984,6 +984,17 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
         const tag = `x=${body.position.x.toFixed(2)}, z=${body.position.z.toFixed(2)}, yaw=${yaw}, pitch=${pitch}`;
         maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
         assert.ok(!bounds.some((box) => box.containsPoint(camera.position)), `${tag}：相机进入柱内`);
+        if (pitch > 0 && follow.currentDistance <= 0.85) {
+          sample.copy(target.position).y += 0.9;
+          sample.project(camera);
+          if (z === 3.55 && x === 8.6 && yaw === 25 && pitch === cfg.maxPitchDeg * DEG) {
+            assert.ok(Math.abs(sample.y) < 1 && Math.abs(sample.z) < 1, '贴柱最大仰角应将汐胸口保留在取景深度内');
+          }
+          if (Math.abs(sample.y) < 1 && Math.abs(sample.z) < 1) {
+            uphillChecks++;
+            assert.ok(Math.abs(sample.x) < 1, `${tag}：贴柱仰视时汐胸口从侧边离开画面`);
+          }
+        }
         poses++;
         for (const height of [0.9, cfg.pivotHeight]) {
           sample.copy(target.position).y += height;
@@ -1013,7 +1024,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
   assert.equal(settledChecks, 1);
   assert.equal(blockedRays, 0, '碰撞保护应让相机与汐之间没有柱面');
   assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
-  return `${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
+  return `${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${uphillChecks} 个近身仰视机位无侧向裁切；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
 });
 
 await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐', () => {

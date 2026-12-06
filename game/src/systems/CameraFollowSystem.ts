@@ -670,6 +670,13 @@ export class CameraFollowSystem {
         const pitch = Math.atan2(this.pivotY + 0.9 - this.live.position.y, Math.max(depth, 0.001));
         euler.x = THREE.MathUtils.lerp(euler.x, pitch, weight);
         this.live.quaternion.setFromEuler(euler);
+        framingDir.y = this.pivotY + 0.9 - this.live.position.y;
+        framingDir.applyQuaternion(framingQ.copy(this.live.quaternion).invert());
+        if (-framingDir.z > this.camera.near) {
+          const halfFov = Math.atan2(Math.abs(framingDir.x), -framingDir.z * this.camera.aspect * 0.9);
+          const wideFov = Math.min(90, THREE.MathUtils.radToDeg(2 * halfFov));
+          this.live.fov = Math.max(this.live.fov, wideFov);
+        }
       }
     }
   }
