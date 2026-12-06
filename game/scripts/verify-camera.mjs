@@ -3,6 +3,7 @@
 // 运行：node --import ./scripts/register-ts-paths.mjs scripts/verify-camera.mjs
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
 import { gameplay } from '@/config/gameplay';
 import { gameConfig } from '@/config/gameConfig';
 import { EventBus } from '@/core/EventBus';
@@ -1043,7 +1044,30 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
   assert.equal(ray.intersectObject(mesh, false).length, 0, '恢复镜头仍须避免柱面');
   maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
 
-  const visibleBody = () => follow.headDistance > cfg.nearFade[0] && [0.55, 0.9, cfg.pivotHeight].some((height) => {
+  const triangles = [[], []];
+  const boundsRegion = new THREE.Box3(new THREE.Vector3(-5, -5, -19), new THREE.Vector3(18, 10, -2));
+  const vertex = new THREE.Vector3();
+  const instanceBounds = new THREE.Box3();
+  chapel.traverse((object) => {
+    if (!object.isMesh || object.material.transparent) return;
+    const geometry = object.geometry;
+    geometry.computeBoundingBox();
+    const positions = geometry.attributes.position;
+    const batch = triangles[Number(object.material.customProgramCacheKey().endsWith('|cutaway-vertical'))];
+    for (let i = 0; i < (object.isInstancedMesh ? object.count : 1); i++) {
+      if (object.isInstancedMesh) object.getMatrixAt(i, m);
+      else m.identity();
+      m.premultiply(object.matrixWorld);
+      if (!instanceBounds.copy(geometry.boundingBox).applyMatrix4(m).intersectsBox(boundsRegion)) continue;
+      for (let j = 0; j < (geometry.index?.count ?? positions.count); j++) {
+        vertex.fromBufferAttribute(positions, geometry.index ? geometry.index.getX(j) : j).applyMatrix4(m);
+        batch.push(vertex.x, vertex.y, vertex.z);
+      }
+    }
+  });
+  const solids = triangles.map((batch) => new MeshBVH(new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(batch, 3))));
+  const visibleBody = () => [0.9, cfg.pivotHeight, 0.55].some((height) => {
     sample.copy(target.position).y += height;
     fragment.copy(sample).project(camera);
     if (Math.max(Math.abs(fragment.x), Math.abs(fragment.y), Math.abs(fragment.z)) >= 1) return false;
@@ -1053,18 +1077,18 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     focus.copy(cutFocus.value).z *= -1;
     const up = cutUp.value;
     const [w, h, margin, feet] = cutParams.value;
-    return ray.intersectObject(chapel, true).every((hit) => {
+    return solids.every((solid, cuttable) => solid.raycast(ray.ray, THREE.FrontSide, 0, ray.far).every((hit) => {
       fragment.copy(hit.point).applyMatrix4(camera.matrixWorldInverse);
       const depth = -fragment.z, targetDepth = -focus.z;
       if (depth < camera.near) return true;
-      if (targetDepth <= 0.3 || !hit.object.material.customProgramCacheKey().endsWith('|cutaway-vertical')) return false;
+      if (targetDepth <= 0.3 || !cuttable) return false;
       const t = Math.max(depth / targetDepth, 0.01);
       const rim = Math.hypot((fragment.x / t - focus.x) / w, (fragment.y / t - focus.y) / h);
       toFocus.subVectors(focus, fragment);
       horizontal.copy(fragment).addScaledVector(up, -fragment.dot(up));
       return (depth < targetDepth - Math.min(margin, targetDepth * 0.3) || toFocus.dot(horizontal) > 0) &&
         toFocus.dot(up) < feet && (rim <= 0.75 || depth <= cutNearRange.value.x);
-    });
+    }));
   });
   for (const [x, z, yaw, pitch] of [[8.33, -10.65, -30, 0.3], [7.75, -13.7, -10, 0.1]]) {
     const heading = yaw * DEG;
@@ -1098,12 +1122,57 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
       }
     }
   }
+  let gridPoses = 0;
+  const failures = [];
+  const pitches = [cfg.minPitchDeg, -25, -15, -5, 0, 6, 13, 20, 32, 43, cfg.maxPitchDeg];
+  const eye = new THREE.Vector3();
+  const aim = new THREE.Quaternion();
+  const samplePose = (x, z, yaw, pitch) => {
+    follow.yaw = yaw * DEG;
+    follow.pitch = pitch * DEG;
+    follow.snap();
+    follow.update(DT);
+    eye.copy(camera.position);
+    aim.copy(camera.quaternion);
+    const fov = camera.fov;
+    follow.update(DT);
+    if (eye.distanceToSquared(camera.position) > 1e-8 || 1 - Math.abs(aim.dot(camera.quaternion)) > 1e-8 ||
+      Math.abs(fov - camera.fov) > 1e-4) for (let i = 0; i < 60; i++) follow.update(DT);
+    cutaway.update(0, camera, target.position, true);
+    gridPoses++;
+    maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
+    if (!visibleBody()) failures.push(`${x.toFixed(2)},${z.toFixed(2)} yaw ${yaw} pitch ${pitch}`);
+  };
+  const standAt = (x, z) => {
+    const behindArcade = x > 11.4;
+    body.teleport(dest.set(behindArcade ? 11.35 : x, 2.06, z));
+    for (let i = 0; i < 12; i++) physics.step(DT);
+    if (behindArcade) walk(x, z, 60);
+    target.position.copy(body.position);
+    return body.onGround && Math.abs(body.position.y - 2) <= 0.03;
+  };
+  for (const [x, z, yaw, pitch] of [[8.92, -10.46, -25, 0.35 / DEG], [6.16, -12.14, -145, 0.75 / DEG]]) {
+    assert.ok(standAt(x, z));
+    samplePose(x, z, yaw, pitch);
+  }
+  for (let iz = 0; iz <= 26; iz++) {
+    const z = -13.7 + iz * 0.22;
+    for (let ix = 0; ix <= 47; ix++) {
+      const x = 1.97 + ix * 0.22;
+      if (x < 7.55 && (z < -13.1 || z > -10.9)) continue;
+      if (!standAt(x, z)) continue;
+      for (const pitch of pitches) for (let yaw = -180; yaw < 180; yaw += 10) {
+        samplePose(x, z, yaw, pitch);
+      }
+    }
+  }
+  assert.equal(failures.length, 0, `${failures.length}/${gridPoses} 个机位中汐全身不可见：${failures.slice(0, 12).join('; ')}`);
   cutaway.update(0, camera, target.position, false);
   assert.equal(cutFocus.value.z, 0);
   assert.equal(settledChecks, 1);
   assert.equal(blockedRays, 0, '碰撞保护应让相机与汐之间没有柱面');
   assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
-  return `${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${uphillChecks} 个近身仰视机位无侧向裁切；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
+  return `${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${gridPoses} 个护栏及木栈道机位保留汐；${uphillChecks} 个近身仰视机位无侧向裁切；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
 });
 
 await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐', () => {

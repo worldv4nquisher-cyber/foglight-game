@@ -41,7 +41,8 @@ export const TOWER_CENTER = { x: 0, baseY: 11.0, z: -92.0 } as const;
 
 export function cloisterCameraWeight({ x, y, z }: Vector3): number {
   const s = MathUtils.smoothstep;
-  return s(x, 7.1, 7.55) * (1 - s(x, 12.35, 12.7)) *
+  const spur = s(x, 1.4, 1.65) * s(z, -13.5, -13.2) * (1 - s(z, -10.8, -10.5));
+  return Math.max(spur, s(x, 7.1, 7.55)) * (1 - s(x, 12.35, 12.7)) *
     s(z, -28.5, -27.5) * (1 - s(z, 10.5, 11.5)) *
     s(y, 1.6, 1.95) * (1 - s(y, 2.15, 2.65));
 }

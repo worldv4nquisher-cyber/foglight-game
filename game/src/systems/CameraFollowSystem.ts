@@ -22,6 +22,9 @@ const WALL_TURN_FRONT = 0.6;
 const WALL_TURN_FRONT_HEIGHTS = [0.5, 1.4];
 const CLOSE_VIEW_YAWS = [0, -0.35, 0.35, -0.6, 0.6];
 const CLOSE_VIEW_TILTS = [-0.3, 0, 0.3];
+const VISIBLE_VIEW_TILTS = [0, -0.4, -0.8, -1.2, 0.4];
+const VISIBLE_VIEW_YAWS = [0, -0.4, 0.4, -0.8, 0.8, -1.3, 1.3];
+const BODY_SAMPLE_HEIGHTS = [0.9, cfg.pivotHeight, 0.55];
 const FOV_WIDEN_RATE = 6;
 const FOV_WIDEN_RISE = 2;
 const framingDir = new THREE.Vector3();
@@ -33,6 +36,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 const lifted = new THREE.Vector3();
 const wallFront = new THREE.Vector3();
 const recoveryPivot = new THREE.Vector3();
+const bodySample = new THREE.Vector3();
+const bodyRay = new THREE.Vector3();
+const cameraSpace = new THREE.Vector3();
 
 /** 固定时长的缓入缓出补间（目标变化时从当前值重新开始） */
 class Tween {
@@ -691,6 +697,10 @@ export class CameraFollowSystem {
         }
       }
     }
+    if (physics && compressedFraming > 0 && !this.hasVisibleBody(physics, tp)) {
+      this.findVisibleView(physics, tp);
+      this.headDistance = this.live.position.distanceTo(head);
+    }
     if (previousAim !== undefined && this.indoor && !this.observing) {
       euler.setFromQuaternion(this.live.quaternion, 'YXZ');
       const inputPitch = this.pitch - previousPitch;
@@ -698,6 +708,43 @@ export class CameraFollowSystem {
       const correction = inputPitch === 0 ? THREE.MathUtils.clamp(euler.x - previousAim, -limit, limit) : 0;
       euler.x = THREE.MathUtils.clamp(previousAim + inputPitch + correction, -Math.PI / 2 + 1e-3, Math.PI / 2 - 1e-3);
       this.live.quaternion.setFromEuler(euler);
+    }
+  }
+
+  private hasVisibleBody(physics: PhysicsSystem, target: THREE.Vector3): boolean {
+    framingQ.copy(this.live.quaternion).invert();
+    const halfHeight = Math.tan(this.live.fov * DEG / 2) * 0.95;
+    for (const height of BODY_SAMPLE_HEIGHTS) {
+      bodySample.copy(target).y += height;
+      bodyRay.subVectors(this.live.position, bodySample);
+      cameraSpace.copy(bodyRay).negate().applyQuaternion(framingQ);
+      const depth = -cameraSpace.z;
+      if (depth <= this.camera.near || Math.abs(cameraSpace.y) >= depth * halfHeight ||
+        Math.abs(cameraSpace.x) >= depth * halfHeight * this.camera.aspect) continue;
+      const range = bodyRay.length();
+      if (physics.sphereCast(bodySample, bodyRay.multiplyScalar(1 / range), 0.015, range) >= range) return true;
+    }
+    return false;
+  }
+
+  private findVisibleView(physics: PhysicsSystem, target: THREE.Vector3): void {
+    wallFront.copy(target).y += BODY_SAMPLE_HEIGHTS[0]!;
+    const range = Math.min(this.distance, cfg.indoorMaxDistance);
+    for (const yawOffset of VISIBLE_VIEW_YAWS) for (const tilt of VISIBLE_VIEW_TILTS) {
+      euler.set(tilt, this.yaw + yawOffset, 0, 'YXZ');
+      whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
+      const clear = physics.sphereCast(wallFront, whisker, cfg.collisionRadius, range) - cfg.shoulderSkin;
+      if (clear < 0.35) continue;
+      lifted.copy(wallFront).addScaledVector(whisker, clear);
+      const depth = clear * Math.cos(tilt) * Math.cos(yawOffset);
+      const pitch = Math.atan2(wallFront.y - lifted.y, depth);
+      const aimDepth = Math.hypot(depth, wallFront.y - lifted.y);
+      const sideAngle = Math.atan2(Math.abs(clear * Math.cos(tilt) * Math.sin(yawOffset)), aimDepth * this.camera.aspect * 0.9);
+      if (aimDepth <= this.camera.near || sideAngle > Math.PI / 4) continue;
+      this.live.position.copy(lifted);
+      this.live.quaternion.setFromEuler(euler.set(pitch, this.yaw, 0, 'YXZ'));
+      this.live.fov = Math.max(this.live.fov, 2 * sideAngle / DEG);
+      return;
     }
   }
 
