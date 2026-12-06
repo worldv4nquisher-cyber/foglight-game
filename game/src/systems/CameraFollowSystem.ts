@@ -204,6 +204,8 @@ export class CameraFollowSystem {
   private recover: { from: number; t: number } | null = null;
   private idle = 0;
   private holdIndoorPitch = false;
+  private holdCloisterPitch = false;
+  private readonly previousCloisterPosition = new THREE.Vector3();
   private lastFocusEmit = { t: 0, d: 0 };
   private clock = 0;
   private offs: Array<() => void> = [];
@@ -343,19 +345,23 @@ export class CameraFollowSystem {
     const input = this.input;
     const look = input.getLookDelta();
     const move = input.getMove();
-    const previousCloisterAim = look.y !== 0 && look.x === 0 && this.initialized && !this.blending &&
-      this.compressedTargetFramingWeight ? euler.setFromQuaternion(this.live.quaternion, 'YXZ').x : undefined;
+    const zoom = input.getZoomDelta();
+    const stationary = move.x === 0 && move.y === 0 && zoom === 0;
+    const previousCloisterAim = stationary && (look.x === 0 || look.y === 0) && this.initialized && !this.blending &&
+      this.compressedTargetFramingWeight &&
+      (this.holdCloisterPitch || look.y !== 0) ? euler.setFromQuaternion(this.live.quaternion, 'YXZ').x : undefined;
+    const previousFov = this.live.fov;
+    if (previousCloisterAim !== undefined) this.previousCloisterPosition.copy(this.live.position);
     const previousAim = this.lowerPivotInTightSpace && this.initialized && !this.blending
       ? euler.setFromQuaternion(this.live.quaternion, 'YXZ').x : undefined;
     const previousPitch = this.pitch;
     const minPitch = cfg.minPitchDeg * DEG, maxPitch = cfg.maxPitchDeg * DEG;
     this.yaw -= look.x;
     this.pitch = THREE.MathUtils.clamp(this.pitch - look.y, minPitch, maxPitch);
-    const zoom = input.getZoomDelta();
     if (zoom !== 0) this.distance = THREE.MathUtils.clamp(this.distance + zoom * cfg.zoomStep, cfg.minDistance, cfg.maxDistance);
 
     // 自动回正（设置开启时）：静止 8 s 后极慢地漂向推荐构图
-    const still = look.x === 0 && look.y === 0 && move.x === 0 && move.y === 0 && zoom === 0;
+    const still = look.x === 0 && look.y === 0 && stationary;
     this.idle = still ? this.idle + dt : 0;
     this.walkNoLook = look.x === 0 && look.y === 0 && (move.x !== 0 || move.y !== 0);
     if (!this.walkNoLook || move.x !== this.lastMoveX || move.y !== this.lastMoveY) this.latchedYaw = null;
@@ -706,21 +712,35 @@ export class CameraFollowSystem {
       this.findVisibleView(physics, tp);
       this.headDistance = this.live.position.distanceTo(head);
     }
-    if (physics && compressedFraming > 0 && previousCloisterAim !== undefined) {
-      const pitchStep = (this.pitch - previousPitch) * 0.125;
+    this.holdCloisterPitch = compressedFraming > 0 && previousCloisterAim !== undefined;
+    if (physics && this.holdCloisterPitch && previousCloisterAim !== undefined) {
+      const inputPitch = this.pitch - previousPitch;
       euler.setFromQuaternion(this.live.quaternion, 'YXZ');
-      const framedPitch = euler.x;
-      if ((framedPitch - previousCloisterAim) * Math.sign(pitchStep) < Math.abs(pitchStep)) {
-        euler.x = previousCloisterAim + pitchStep;
-        this.live.quaternion.setFromEuler(euler);
-        if (!this.hasVisibleBody(physics, tp)) {
-          euler.x = framedPitch;
-          this.live.quaternion.setFromEuler(euler);
+      const direction = Math.sign(inputPitch);
+      const step = Math.abs(inputPitch);
+      const aimLimit = Math.PI / 2 - 1e-3;
+      const remaining = direction > 0 ? maxPitch - previousPitch : previousPitch - minPitch;
+      const maxStep = direction === 0 ? 0 : step * THREE.MathUtils.clamp(
+        (aimLimit - direction * previousCloisterAim) / remaining, 0, 1);
+      euler.x = previousCloisterAim + direction * THREE.MathUtils.clamp(
+        (euler.x - previousCloisterAim) * direction, Math.min(step * 0.125, maxStep), maxStep);
+      this.live.quaternion.setFromEuler(euler);
+      if (this.headDistance < cfg.nearFade[1] || !this.hasVisibleBody(physics, tp, HELD_PITCH_SAMPLE_HEIGHTS, 0)) {
+        const distance = this.previousCloisterPosition.distanceTo(head);
+        if (distance >= cfg.nearFade[0]) {
+          lifted.copy(this.live.position);
+          const framedFov = this.live.fov;
+          this.live.position.copy(this.previousCloisterPosition);
+          this.live.fov = previousFov;
+          if (this.hasVisibleBody(physics, tp, HELD_PITCH_SAMPLE_HEIGHTS, 0)) this.headDistance = distance;
+          else {
+            this.live.position.copy(lifted);
+            this.live.fov = framedFov;
+          }
         }
       }
     }
     if (previousAim !== undefined && this.indoor && !this.observing) {
-      const stationary = move.x === 0 && move.y === 0 && zoom === 0;
       if (look.y !== 0 || !stationary) this.holdIndoorPitch = look.y !== 0 && look.x === 0 && stationary;
       euler.setFromQuaternion(this.live.quaternion, 'YXZ');
       const inputPitch = this.pitch - previousPitch;

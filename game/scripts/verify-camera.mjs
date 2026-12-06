@@ -1191,6 +1191,40 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     target.position.copy(body.position);
     return body.onGround && Math.abs(body.position.y - 2) <= 0.03;
   };
+  const readPitch = () => buttressAim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+  const visibleAtCamera = () => {
+    cutaway.update(0, camera, target.position, true);
+    return nearFadeAlpha(follow.headDistance, cfg.nearFade) > 0 && visibleBody();
+  };
+  let railFrames = 0, railReversals = 0, railHolds = 0, railHidden = 0, railIdleDrift = 0, railYawDrift = 0;
+  const sweepRail = (yaw) => {
+    follow.yaw = yaw * DEG;
+    follow.pitch = cfg.minPitchDeg * DEG;
+    follow.snap();
+    follow.update(DT);
+    let previous = readPitch();
+    for (const [sequence, direction] of [[pitches.slice(1), 1], [pitches.slice(0, -1).reverse(), -1]]) {
+      for (const next of sequence) {
+        look.y = follow.pitch - next * DEG;
+        follow.update(DT);
+        const pitch = readPitch();
+        const step = direction * (pitch - previous);
+        railReversals += Number(step < -1e-7);
+        railHolds += Number(Math.abs(step) <= 1e-7);
+        railHidden += Number(!visibleAtCamera());
+        railFrames++;
+        previous = pitch;
+      }
+      look.y = 0;
+      follow.update(DT);
+      railIdleDrift = Math.max(railIdleDrift, Math.abs(readPitch() - previous));
+      previous = readPitch();
+    }
+    look.x = gameConfig.camera.mouseSensitivity;
+    follow.update(DT);
+    look.x = 0;
+    railYawDrift = Math.max(railYawDrift, Math.abs(readPitch() - previous));
+  };
   for (const [x, z, yaw, pitch] of [[8.92, -10.46, -25, 0.35 / DEG], [6.16, -12.14, -145, 0.75 / DEG]]) {
     assert.ok(standAt(x, z));
     samplePose(x, z, yaw, pitch);
@@ -1204,12 +1238,17 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
       for (const pitch of pitches) for (let yaw = -180; yaw < 180; yaw += 10) {
         samplePose(x, z, yaw, pitch);
       }
+      for (let yaw = -180; yaw < 180; yaw += 10) sweepRail(yaw);
     }
   }
   assert.equal(buttressFrames, 10800);
   assert.equal(gridPoses, 338186);
   // 598b301, same input and visibility sweeps.
-  const main = { wrongPitch: 309, stalledPitch: 0, reversedPitch: 289, fadedBody: 0, hiddenBody: 2407, buttress: 2604, grid: 10874 };
+  const main = { wrongPitch: 309, stalledPitch: 0, reversedPitch: 289, fadedBody: 0, hiddenBody: 2407, buttress: 2604, grid: 10874, railHidden: 20399 };
+  const railMetrics = `护栏及木栈道 ${railFrames} 帧：反转 ${railReversals}，停滞 ${railHolds}，汐不可见 ${railHidden}（main ${main.railHidden}），静止偏移 ${(railIdleDrift / DEG).toFixed(3)}°，横移视角偏移 ${(railYawDrift / DEG).toFixed(3)}°`;
+  assert.equal(railFrames, 614880);
+  assert.ok(railReversals === 0 && railHolds === 0 && railHidden <= main.railHidden &&
+    railIdleDrift <= 1e-7 && railYawDrift <= 1e-7, railMetrics);
   const metrics = `扶壁 ${pitchFailures.length}/${buttressFrames}（main ${main.buttress}）：低响应 ${wrongPitchFrames}，停滞 ${stalledPitch}，反转 ${reversedPitch}，全隐淡出 ${fadedBody}，遮挡或裁切 ${hiddenBody}；护栏及木栈道全身不可见 ${failures.length}/${gridPoses}（main ${main.grid}）`;
   assert.ok(wrongPitchFrames <= main.wrongPitch && stalledPitch <= main.stalledPitch && reversedPitch <= main.reversedPitch &&
     fadedBody <= main.fadedBody && hiddenBody <= main.hiddenBody && pitchFailures.length <= main.buttress && failures.length <= main.grid, [
@@ -1217,12 +1256,50 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     `${pitchFailures.length}/${buttressFrames} 帧贴扶壁时俯仰失灵或汐不可见：${pitchFailures.slice(0, 5).join('; ')}`,
     `${failures.length}/${gridPoses} 个机位中汐全身不可见：${failures.slice(0, 12).join('; ')}`,
   ].join('\n'));
+  for (const [x, z, start] of [[8.13, -9.64, 37.08], [8.30, -9.33, 7]]) {
+    const yaw = -16 * DEG;
+    const travel = 24 * DT * gameplay.player.walkSpeed;
+    assert.ok(standAt(x + travel * Math.cos(yaw), z - travel * Math.sin(yaw)));
+    follow.yaw = yaw;
+    follow.pitch = start * DEG;
+    follow.snap();
+    follow.update(DT);
+    move.x = -1;
+    for (let i = 0; i < 24; i++) {
+      body.velocity.set(-Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(gameplay.player.walkSpeed);
+      physics.step(DT);
+      target.position.copy(body.position);
+      follow.update(DT);
+    }
+    body.velocity.set(0, 0, 0);
+    move.x = 0;
+    assert.ok(Math.hypot(target.position.x - x, target.position.z - z) < 0.02);
+    for (let i = 0; i < 60; i++) follow.update(DT);
+    let previous = readPitch();
+    const limit = cfg.maxPitchDeg * DEG;
+    while (follow.pitch < limit - 1e-7) {
+      look.y = -Math.min(36 * DT / 0.110 * gameConfig.camera.mouseSensitivity, limit - follow.pitch);
+      follow.update(DT);
+      const pitch = readPitch();
+      assert.ok(pitch > previous && visibleAtCamera(), `护栏 ${x},${z}：抬镜应单调上升，且汐应保持可见`);
+      previous = pitch;
+    }
+    look.y = 0;
+    for (let i = 0; i < 600; i++) {
+      follow.update(DT);
+      near(readPitch(), previous, 1e-7, '贴护栏抬镜后停手不应回跳');
+    }
+    look.x = gameConfig.camera.mouseSensitivity;
+    follow.update(DT);
+    look.x = 0;
+    near(readPitch(), previous, 1e-7, '贴护栏横移视角不应改变俯仰');
+    assert.ok(visibleAtCamera(), `护栏 ${x},${z}：停手及横移视角后汐应保持可见`);
+  }
   assert.ok(standAt(8.33, -10.65));
   follow.yaw = -95 * DEG;
   follow.pitch = 25 * DEG;
   follow.snap();
   for (let i = 0; i < 60; i++) follow.update(DT);
-  const readPitch = () => buttressAim.setFromQuaternion(camera.quaternion, 'YXZ').x;
   const beforePitch = readPitch();
   look.y = -0.0025;
   follow.update(DT);
@@ -1241,7 +1318,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
   assert.equal(settledChecks, 1);
   assert.equal(blockedRays, 0, '碰撞保护应让相机与汐之间没有柱面');
   assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
-  return `${metrics}；${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${uphillChecks} 个近身仰视机位无侧向裁切；单帧抬镜 ${(pitchStep / DEG).toFixed(3)}°，停手偏移 ${(idlePitchDrift / DEG).toFixed(3)}°；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
+  return `${metrics}；${railMetrics}；${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${uphillChecks} 个近身仰视机位无侧向裁切；单帧抬镜 ${(pitchStep / DEG).toFixed(3)}°，停手偏移 ${(idlePitchDrift / DEG).toFixed(3)}°；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
 });
 
 await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐', () => {
