@@ -700,7 +700,7 @@ export class CameraFollowSystem {
       }
     }
     if (physics && compressedFraming > 0 && !this.hasVisibleBody(physics, tp)) {
-      this.findVisibleView(physics, tp, this.pitch !== previousPitch ? this.pitch * 0.125 : 0);
+      this.findVisibleView(physics, tp);
       this.headDistance = this.live.position.distanceTo(head);
     }
     if (physics && compressedFraming > 0 && previousCloisterAim !== undefined) {
@@ -742,7 +742,7 @@ export class CameraFollowSystem {
     return false;
   }
 
-  private findVisibleView(physics: PhysicsSystem, target: THREE.Vector3, pitchOffset: number): void {
+  private findVisibleView(physics: PhysicsSystem, target: THREE.Vector3): void {
     wallFront.copy(target).y += BODY_SAMPLE_HEIGHTS[0]!;
     const range = Math.min(this.distance, cfg.indoorMaxDistance);
     for (const yawOffset of VISIBLE_VIEW_YAWS) for (const tilt of VISIBLE_VIEW_TILTS) {
@@ -757,7 +757,7 @@ export class CameraFollowSystem {
       const sideAngle = Math.atan2(Math.abs(clear * Math.cos(tilt) * Math.sin(yawOffset)), aimDepth * this.camera.aspect * 0.9);
       if (aimDepth <= this.camera.near || sideAngle > Math.PI / 4) continue;
       this.live.position.copy(lifted);
-      this.live.quaternion.setFromEuler(euler.set(pitch + pitchOffset, this.yaw, 0, 'YXZ'));
+      this.live.quaternion.setFromEuler(euler.set(pitch + this.pitch * 0.125, this.yaw, 0, 'YXZ'));
       this.live.fov = Math.max(this.live.fov, 2 * sideAngle / DEG);
       return;
     }

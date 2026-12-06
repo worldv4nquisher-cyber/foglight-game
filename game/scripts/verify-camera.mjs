@@ -1217,12 +1217,31 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     `${pitchFailures.length}/${buttressFrames} 帧贴扶壁时俯仰失灵或汐不可见：${pitchFailures.slice(0, 5).join('; ')}`,
     `${failures.length}/${gridPoses} 个机位中汐全身不可见：${failures.slice(0, 12).join('; ')}`,
   ].join('\n'));
+  assert.ok(standAt(8.33, -10.65));
+  follow.yaw = -95 * DEG;
+  follow.pitch = 25 * DEG;
+  follow.snap();
+  for (let i = 0; i < 60; i++) follow.update(DT);
+  const readPitch = () => buttressAim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+  const beforePitch = readPitch();
+  look.y = -0.0025;
+  follow.update(DT);
+  look.y = 0;
+  const afterPitch = readPitch();
+  const pitchStep = afterPitch - beforePitch;
+  assert.ok(pitchStep > 0 && pitchStep <= 0.0025, `贴柱补位时单帧小幅抬镜：${(pitchStep / DEG).toFixed(3)}°`);
+  let idlePitchDrift = 0;
+  for (let i = 0; i < 60; i++) {
+    follow.update(DT);
+    idlePitchDrift = Math.max(idlePitchDrift, Math.abs(readPitch() - afterPitch));
+  }
+  assert.ok(idlePitchDrift < 1e-5, `小幅抬镜停手后俯仰回跳：${(idlePitchDrift / DEG).toFixed(3)}°`);
   cutaway.update(0, camera, target.position, false);
   assert.equal(cutFocus.value.z, 0);
   assert.equal(settledChecks, 1);
   assert.equal(blockedRays, 0, '碰撞保护应让相机与汐之间没有柱面');
   assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
-  return `${metrics}；${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${uphillChecks} 个近身仰视机位无侧向裁切；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
+  return `${metrics}；${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${uphillChecks} 个近身仰视机位无侧向裁切；单帧抬镜 ${(pitchStep / DEG).toFixed(3)}°，停手偏移 ${(idlePitchDrift / DEG).toFixed(3)}°；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
 });
 
 await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐', () => {
