@@ -721,13 +721,22 @@ export class CameraFollowSystem {
       euler.setFromQuaternion(this.live.quaternion, 'YXZ');
       const inputPitch = this.pitch - previousPitch;
       const aimLimit = Math.PI / 2 - 1e-3;
+      const correctionLimit = 1.5 * dt;
       let pitch = previousAim;
       if (inputPitch !== 0) {
         const remainingInput = inputPitch > 0 ? maxPitch - previousPitch : previousPitch - minPitch;
         const remainingAim = aimLimit - Math.sign(inputPitch) * previousAim;
         pitch += inputPitch * Math.min(1, remainingAim / remainingInput);
+      } else if (look.y < 0 && this.pitch === maxPitch && previousAim < maxPitch &&
+        physics && this.headDistance >= cfg.nearFade[1]) {
+        euler.x = maxPitch;
+        this.live.quaternion.setFromEuler(euler);
+        if (this.hasVisibleBody(physics, tp)) {
+          euler.x = Math.min(previousAim + correctionLimit, maxPitch);
+          this.live.quaternion.setFromEuler(euler);
+          if (this.hasVisibleBody(physics, tp)) pitch = euler.x;
+        }
       } else if (look.y === 0 && !(still && this.pitch === maxPitch)) {
-        const correctionLimit = 1.5 * dt;
         pitch += THREE.MathUtils.clamp(euler.x - previousAim, -correctionLimit, correctionLimit);
       }
       euler.x = THREE.MathUtils.clamp(pitch, -aimLimit, aimLimit);

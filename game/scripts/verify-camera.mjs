@@ -1536,6 +1536,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   const sensitivity = gameConfig.camera.mouseSensitivity;
   const pxPerFrame = 36 * DT / 0.110;
   let sweepPoses = 0, sweepFrames = 0, sweepFailures = 0, limitFailures = 0;
+  let converged = 0;
   const sweepExamples = [];
   for (let ix = -9; ix <= 9; ix++) for (let iz = -9; iz <= 9; iz++) {
     const sx = center.x + ix * 0.25, sz = center.z + iz * 0.25;
@@ -1563,25 +1564,44 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       for (let i = 0; i < 60; i++) follow.update(DT);
       assert.equal(follow.pitch, cfg.minPitchDeg * DEG);
       let previous = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
-      for (let pixels = 0; pixels < 772;) {
-        const step = Math.min(pxPerFrame, 772 - pixels);
+      let advancedAtLimit = false;
+      const convergenceCase = ix === 0 && iz === -1 && yaw === 140;
+      const sweepPixels = convergenceCase ? 810 : 772;
+      for (let pixels = 0; pixels < sweepPixels;) {
+        const step = Math.min(pxPerFrame, sweepPixels - pixels);
         pixels += step;
         look.y = -step * sensitivity;
         const atLimit = follow.pitch === maxPitch;
         follow.update(DT);
         const pitch = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
         const delta = pitch - previous;
-        if ((!atLimit && delta <= 1e-7) || (atLimit && Math.abs(delta) > 1e-7)) {
+        if ((!atLimit && delta <= 1e-7) ||
+          (atLimit && (delta < -1e-7 || delta > 1.5 * DT + 1e-7 || (delta > 1e-7 && pitch > maxPitch + 1e-7)))) {
           if (sweepExamples.length < 5) {
             sweepExamples.push(`${target.position.toArray().map((n) => n.toFixed(2))} / ${yaw}° / ${pixels.toFixed(1)} px: ${(previous / DEG).toFixed(3)}° → ${(pitch / DEG).toFixed(3)}°`);
           }
           if (atLimit) limitFailures++;
           else sweepFailures++;
         }
+        if (atLimit && delta > 1e-7) {
+          advancedAtLimit = true;
+          cutaway.update(0, camera, target.position, true);
+          focus.copy(cutFocus.value).z *= -1;
+          assert.ok(nearFadeAlpha(follow.headDistance, cfg.nearFade) === 1 &&
+            [0.55, 0.9, 1.35, 1.52].some((h) => visible(h, stairSolids, false) && visible(h, opaque, true)),
+          `达到仰角上限后继续抬镜不能遮住汐：${sx},${sz} / ${yaw}°`);
+        }
         previous = pitch;
         sweepFrames++;
       }
       assert.equal(follow.pitch, maxPitch);
+      if (advancedAtLimit && Math.abs(previous - maxPitch) <= 1e-7) converged++;
+      if (convergenceCase) {
+        near(previous, maxPitch, 1e-7, '汐可见时继续抬镜应到达请求的仰角');
+      }
+      if (ix === -4 && iz === 0 && yaw === 80) {
+        near(previous, 51.14 * DEG, 0.01 * DEG, '仰角上限无法保留汐时不应继续修正视角');
+      }
       look.y = 0;
       for (let i = 0; i < 30; i++) {
         follow.update(DT);
@@ -1645,7 +1665,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧及 ${sweepPoses} 个西向机位的 ${sweepFrames} 帧抬镜无停滞或反转`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧及 ${sweepPoses} 个西向机位的 ${sweepFrames} 帧抬镜无提前停滞或反转，${converged} 个机位继续抬镜后安全到达上限`;
 });
 
 let failed = 0;
