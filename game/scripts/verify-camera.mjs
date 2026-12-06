@@ -1566,17 +1566,23 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       let previous = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
       let advancedAtLimit = false;
       const convergenceCase = ix === 0 && iz === -1 && yaw === 140;
-      const sweepPixels = convergenceCase ? 810 : 772;
+      const sweepPixels = convergenceCase ? 900 : 772;
       for (let pixels = 0; pixels < sweepPixels;) {
-        const step = Math.min(pxPerFrame, sweepPixels - pixels);
+        const nextStop = convergenceCase && pixels < 696 ? (pixels < 695 ? 695 : 696) : sweepPixels;
+        const step = Math.min(pxPerFrame, nextStop - pixels);
         pixels += step;
         look.y = -step * sensitivity;
         const atLimit = follow.pitch === maxPitch;
         follow.update(DT);
         const pitch = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
         const delta = pitch - previous;
+        if (convergenceCase && pixels === 696) {
+          assert.equal(step, 1);
+          assert.ok(atLimit && delta > 0 && delta <= sensitivity + 1e-7,
+            `达到仰角上限后抬镜 1 px，实际转动 ${delta.toFixed(6)} rad（输入 ${sensitivity} rad）`);
+        }
         if ((!atLimit && delta <= 1e-7) ||
-          (atLimit && (delta < -1e-7 || delta > 1.5 * DT + 1e-7 || (delta > 1e-7 && pitch > maxPitch + 1e-7)))) {
+          (atLimit && (delta < -1e-7 || delta > step * sensitivity + 1e-7 || (delta > 1e-7 && pitch > maxPitch + 1e-7)))) {
           if (sweepExamples.length < 5) {
             sweepExamples.push(`${target.position.toArray().map((n) => n.toFixed(2))} / ${yaw}° / ${pixels.toFixed(1)} px: ${(previous / DEG).toFixed(3)}° → ${(pitch / DEG).toFixed(3)}°`);
           }
