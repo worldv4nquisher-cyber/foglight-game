@@ -1019,6 +1019,25 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
       }
     }
   }
+  body.teleport(new THREE.Vector3(...CH3_STAGES.s1.spawn).add(new THREE.Vector3(0, 0.1, 0)));
+  for (let i = 0; i < 30; i++) physics.step(DT);
+  walk(9.5, -9.6, 1400);
+  walk(8.03, -9.6, 90);
+  assert.ok(body.onGround && Math.abs(body.position.x - 8.03) < 0.025 && Math.abs(body.position.z + 9.6) < 0.025);
+  target.position.copy(body.position);
+  follow.yaw = -16 * DEG;
+  follow.pitch = 0.12;
+  follow.snap();
+  for (let i = 0; i < 75; i++) follow.update(DT);
+  sample.copy(target.position).y += 0.9;
+  fragment.copy(sample).project(camera);
+  assert.ok(Math.max(Math.abs(fragment.x), Math.abs(fragment.y), Math.abs(fragment.z)) < 1,
+    '第 4 根内柱旁停步，汐不能被移到近裁剪面外');
+  dir.subVectors(sample, camera.position);
+  ray.far = dir.length();
+  ray.set(camera.position, dir.normalize());
+  assert.equal(ray.intersectObject(mesh, false).length, 0, '恢复镜头仍须避免柱面');
+  maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
   cutaway.update(0, camera, target.position, false);
   assert.equal(cutFocus.value.z, 0);
   assert.equal(settledChecks, 1);
@@ -1281,6 +1300,24 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     assert.ok(follow.currentDistance > 0.5 &&
       nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) === 1, '东梯下停步时相机不能卡在汐的头部');
     follow.update(DT);
+  }
+  const mirrorView = new THREE.Object3D();
+  mirrorView.position.set(3.6, 13.6, -87.4);
+  mirrorView.lookAt(0.4, 12.2, -91.8);
+  settle([2.8, baseY, -90.8]);
+  renderPose(-0.3, 250);
+  follow.enterPuzzleView(mirrorView, { fov: 55, freeLook: false });
+  for (let i = 0; i < 48; i++) follow.update(DT);
+  follow.exitPuzzleView();
+  for (let i = 0; i < 48; i++) follow.update(DT);
+  follow.yaw = 90 * DEG;
+  for (const pitch of [-0.35, 0.3]) {
+    follow.pitch = pitch;
+    for (let i = 0; i < 90; i++) follow.update(DT);
+    cutaway.update(0, camera, target.position, true);
+    focus.copy(cutFocus.value).z *= -1;
+    assert.equal(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade), 1, '退出底层镜后转向东梯并停步时，汐不能维持淡出');
+    assert.ok(visible(0.9, stairSolids, false), '退出底层镜后的备用机位不能被东梯遮住');
   }
   for (let detent = 0; detent < MIRROR_STEPS; detent++) {
     puzzles.baseMirrorStep = detent;
