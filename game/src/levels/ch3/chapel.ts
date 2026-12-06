@@ -204,8 +204,7 @@ function buildS1SunkenNave(w: Whitebox, playableS1: boolean, piers: Whitebox, fo
         w.box(g, [px - side * 0.7, ty, z], [0.06, 0.12, 1.2], WHITE_MARK);
       }
       // Buttress fin on outer side
-      column.box(column.root, [px + side * 0.9, 3.2, z], [0.9, 7.5, 0.7], STONE_DARK,
-        column === foreground && playableS1 ? 'camera' : false);
+      column.box(column.root, [px + side * 0.9, 3.2, z], [0.9, 7.5, 0.7], STONE_DARK);
     }
     addPointedArch(w, g, z, 6.8, 12.2, 17.8, archBreaks[i]!);
   }

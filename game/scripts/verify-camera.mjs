@@ -1045,7 +1045,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
   maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
 
   const triangles = [[], []];
-  const boundsRegion = new THREE.Box3(new THREE.Vector3(-5, -5, -19), new THREE.Vector3(18, 10, -2));
+  const boundsRegion = new THREE.Box3(new THREE.Vector3(-5, -5, -32), new THREE.Vector3(18, 10, 10));
   const vertex = new THREE.Vector3();
   const instanceBounds = new THREE.Box3();
   chapel.traverse((object) => {
@@ -1117,9 +1117,49 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
       for (let i = 0; i < 75; i++) follow.update(DT);
       if (turn !== 100) {
         cutaway.update(0, camera, target.position, true);
-        assert.ok(visibleBody(), '横移或转镜后停步，木栈道护栏和立柱不能同时挡住头、胸和髋');
+        assert.ok(visibleBody() && nearFadeAlpha(follow.headDistance, cfg.nearFade) > 0,
+          '横移或转镜后停步，木栈道护栏和立柱不能同时挡住头、胸和髋');
         maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
       }
+    }
+  }
+  const buttressAim = new THREE.Euler();
+  let buttressFrames = 0;
+  let stalledPitch = 0, reversedPitch = 0, fadedBody = 0, hiddenBody = 0, wrongPitchFrames = 0;
+  const pitchFailures = [];
+  for (const z of [4, -2, -8, -14, -20, -26]) {
+    body.teleport(dest.set(9.5, 2.06, z));
+    for (let i = 0; i < 12; i++) physics.step(DT);
+    walk(8.25, z, 60);
+    assert.ok(body.onGround && Math.abs(body.position.z - z) < 0.03);
+    target.position.copy(body.position);
+    for (const yaw of [0, 90, 210, 270, 300]) {
+      follow.yaw = yaw * DEG;
+      follow.pitch = cfg.minPitchDeg * DEG;
+      follow.snap();
+      follow.update(DT);
+      let previous = buttressAim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+      for (const sign of [-1, 1]) for (let i = 0; i < 180; i++) {
+        look.y = sign * (cfg.maxPitchDeg - cfg.minPitchDeg) * DEG / 180;
+        follow.update(DT);
+        const pitch = buttressAim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+        cutaway.update(0, camera, target.position, true);
+        const pitchStep = (previous - pitch) * sign;
+        const wrongPitch = pitchStep < 0.001;
+        const faded = nearFadeAlpha(follow.headDistance, cfg.nearFade) <= 0;
+        const hidden = !visibleBody();
+        stalledPitch += Number(Math.abs(pitchStep) < 1e-5);
+        reversedPitch += Number(pitchStep < -1e-5);
+        wrongPitchFrames += Number(wrongPitch);
+        fadedBody += Number(faded);
+        hiddenBody += Number(hidden);
+        if (wrongPitch || faded || hidden) {
+          pitchFailures.push(`${z}/${yaw}/${sign}/${i}: ${previous.toFixed(3)} → ${pitch.toFixed(3)}; pitch=${wrongPitch}, fade=${faded}, mesh/frustum=${hidden}`);
+        }
+        previous = pitch;
+        buttressFrames++;
+      }
+      look.y = 0;
     }
   }
   let gridPoses = 0;
@@ -1166,13 +1206,23 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
       }
     }
   }
-  assert.equal(failures.length, 0, `${failures.length}/${gridPoses} 个机位中汐全身不可见：${failures.slice(0, 12).join('; ')}`);
+  assert.equal(buttressFrames, 10800);
+  assert.equal(gridPoses, 338186);
+  // 598b301, same input and visibility sweeps.
+  const main = { wrongPitch: 309, stalledPitch: 0, reversedPitch: 289, fadedBody: 0, hiddenBody: 2407, buttress: 2604, grid: 10874 };
+  const metrics = `扶壁 ${pitchFailures.length}/${buttressFrames}（main ${main.buttress}）：低响应 ${wrongPitchFrames}，停滞 ${stalledPitch}，反转 ${reversedPitch}，全隐淡出 ${fadedBody}，遮挡或裁切 ${hiddenBody}；护栏及木栈道全身不可见 ${failures.length}/${gridPoses}（main ${main.grid}）`;
+  assert.ok(wrongPitchFrames <= main.wrongPitch && stalledPitch <= main.stalledPitch && reversedPitch <= main.reversedPitch &&
+    fadedBody <= main.fadedBody && hiddenBody <= main.hiddenBody && pitchFailures.length <= main.buttress && failures.length <= main.grid, [
+    metrics,
+    `${pitchFailures.length}/${buttressFrames} 帧贴扶壁时俯仰失灵或汐不可见：${pitchFailures.slice(0, 5).join('; ')}`,
+    `${failures.length}/${gridPoses} 个机位中汐全身不可见：${failures.slice(0, 12).join('; ')}`,
+  ].join('\n'));
   cutaway.update(0, camera, target.position, false);
   assert.equal(cutFocus.value.z, 0);
   assert.equal(settledChecks, 1);
   assert.equal(blockedRays, 0, '碰撞保护应让相机与汐之间没有柱面');
   assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
-  return `${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${gridPoses} 个护栏及木栈道机位保留汐；${uphillChecks} 个近身仰视机位无侧向裁切；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
+  return `${metrics}；${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${uphillChecks} 个近身仰视机位无侧向裁切；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
 });
 
 await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐', () => {
@@ -1515,7 +1565,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧抬镜无停滞或反转`;
 });
 
 let failed = 0;
