@@ -1505,12 +1505,15 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   const mirrorView = new THREE.Object3D();
   mirrorView.position.set(3.6, 13.6, -87.4);
   mirrorView.lookAt(0.4, 12.2, -91.8);
+  const returnFromMirror = () => {
+    follow.enterPuzzleView(mirrorView, { fov: 55, freeLook: false });
+    for (let i = 0; i < 48; i++) follow.update(DT);
+    follow.exitPuzzleView();
+    for (let i = 0; i < 48; i++) follow.update(DT);
+  };
   settle([2.8, baseY, -90.8]);
   renderPose(-0.3, 250);
-  follow.enterPuzzleView(mirrorView, { fov: 55, freeLook: false });
-  for (let i = 0; i < 48; i++) follow.update(DT);
-  follow.exitPuzzleView();
-  for (let i = 0; i < 48; i++) follow.update(DT);
+  returnFromMirror();
   follow.yaw = 90 * DEG;
   for (const pitch of [-0.35, 0.3]) {
     follow.pitch = pitch;
@@ -1552,10 +1555,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       follow.pitch = -0.3;
       follow.snap();
       follow.update(DT);
-      follow.enterPuzzleView(mirrorView, { fov: 55, freeLook: false });
-      for (let i = 0; i < 48; i++) follow.update(DT);
-      follow.exitPuzzleView();
-      for (let i = 0; i < 48; i++) follow.update(DT);
+      returnFromMirror();
       assert.ok(!follow.blending);
       look.x = follow.yaw - yaw * DEG;
       look.y = 1;
@@ -1619,6 +1619,38 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   assert.ok(sweepPoses > 0 && sweepFrames > 0);
   assert.equal(sweepFailures + limitFailures, 0,
     `${sweepPoses} 个机位、${sweepFrames} 帧：抬镜 ${sweepFailures} 帧不响应，达到上限后 ${limitFailures} 帧偏离\n${sweepExamples.join('\n')}`);
+  let pausedPitchDrift = 0;
+  for (const stop of [0, 12.5, 27.5]) {
+    settle([2.75, baseY, -90.88]);
+    follow.yaw = 250 * DEG;
+    follow.pitch = -0.3;
+    follow.snap();
+    follow.update(DT);
+    returnFromMirror();
+    look.x = follow.yaw - 90 * DEG;
+    look.y = follow.pitch + 20 * DEG;
+    follow.update(DT);
+    look.x = look.y = 0;
+    for (let i = 0; i < 60; i++) follow.update(DT);
+    const stopPitch = stop * DEG;
+    while (follow.pitch < stopPitch - 1e-7) {
+      look.y = -Math.min(pxPerFrame * sensitivity, stopPitch - follow.pitch);
+      follow.update(DT);
+    }
+    near(follow.pitch, stopPitch, 1e-7);
+    const pausePitch = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+    look.y = 0;
+    for (let i = 0; i < 600; i++) {
+      follow.update(DT);
+      pausedPitchDrift = Math.max(pausedPitchDrift, Math.abs(aim.setFromQuaternion(camera.quaternion, 'YXZ').x - pausePitch));
+      cutaway.update(0, camera, target.position, true);
+      focus.copy(cutFocus.value).z *= -1;
+      assert.ok(nearFadeAlpha(follow.headDistance, cfg.nearFade) === 1 &&
+        [0.55, 0.9, 1.35, 1.52].some((h) => visible(h, stairSolids, false) && visible(h, opaque, true)),
+      `抬镜至 ${stop}° 后停手时汐应保持可见`);
+    }
+  }
+  near(pausedPitchDrift, 0, 1e-7, '上限前停手 10 秒，汐可见时不应改动俯仰');
   for (let detent = 0; detent < MIRROR_STEPS; detent++) {
     puzzles.baseMirrorStep = detent;
     art.sync(puzzles, 0, null);
@@ -1671,7 +1703,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧及 ${sweepPoses} 个西向机位的 ${sweepFrames} 帧抬镜无提前停滞或反转，${converged} 个机位继续抬镜后安全到达上限`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧及 ${sweepPoses} 个西向机位的 ${sweepFrames} 帧抬镜无提前停滞或反转，${converged} 个机位继续抬镜后安全到达上限；上限前停手 10 秒最大偏移 ${(pausedPitchDrift / DEG).toFixed(3)}°`;
 });
 
 let failed = 0;

@@ -202,6 +202,7 @@ export class CameraFollowSystem {
   private pivotY = 0;
   private recover: { from: number; t: number } | null = null;
   private idle = 0;
+  private holdIndoorPitch = false;
   private lastFocusEmit = { t: 0, d: 0 };
   private clock = 0;
   private offs: Array<() => void> = [];
@@ -718,6 +719,7 @@ export class CameraFollowSystem {
       }
     }
     if (previousAim !== undefined && this.indoor && !this.observing) {
+      if (!still) this.holdIndoorPitch = look.y !== 0 && look.x === 0 && move.x === 0 && move.y === 0 && zoom === 0;
       euler.setFromQuaternion(this.live.quaternion, 'YXZ');
       const inputPitch = this.pitch - previousPitch;
       const aimLimit = Math.PI / 2 - 1e-3;
@@ -736,12 +738,21 @@ export class CameraFollowSystem {
           if (this.hasVisibleBody(physics, tp)) pitch = euler.x;
         }
       } else if (look.y === 0 && !(still && this.pitch === maxPitch)) {
+        const framedPitch = euler.x;
+        let visibleAtPreviousAim = false;
+        if (still && this.holdIndoorPitch && physics) {
+          euler.x = previousAim;
+          this.live.quaternion.setFromEuler(euler);
+          visibleAtPreviousAim = this.hasVisibleBody(physics, tp);
+        }
         const correctionLimit = 1.5 * dt;
-        pitch += THREE.MathUtils.clamp(euler.x - previousAim, -correctionLimit, correctionLimit);
+        if (!visibleAtPreviousAim) {
+          pitch += THREE.MathUtils.clamp(framedPitch - previousAim, -correctionLimit, correctionLimit);
+        }
       }
       euler.x = THREE.MathUtils.clamp(pitch, -aimLimit, aimLimit);
       this.live.quaternion.setFromEuler(euler);
-    }
+    } else this.holdIndoorPitch = false;
   }
 
   private hasVisibleBody(physics: PhysicsSystem, target: THREE.Vector3): boolean {
