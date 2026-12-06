@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { gameplay } from '@/config/gameplay';
 import type { EventBus } from '@/core/EventBus';
 import type { InputManager } from './input/InputManager';
-import type { PhysicsSystem } from './PhysicsSystem';
+import type { Collider, PhysicsSystem } from './PhysicsSystem';
 import { CameraTrack, copyPose, makePose, mixPose, smoothstep01, type CameraPose } from './camera/CameraTrack';
 
 const cfg = gameplay.camera;
@@ -172,8 +172,11 @@ export class CameraFollowSystem {
   /** 观察时的固定眼位提供者（场景设置；返回 null = 普通第三人称观察） */
   observeEye: (() => ObserveEye | null) | null = null;
   targetFramingWeight: ((position: THREE.Vector3) => number) | null = null;
+  lowerPivotInTightSpace = false;
   /** 室外贴着墙、相机被挤到 1.7 m 内时也按室内那样下补俯角 / 放宽视角的权重（场景按汐的位置给，0–1） */
   closeFramingWeight: ((position: THREE.Vector3) => number) | null = null;
+  compressedTargetFramingWeight: ((position: THREE.Vector3) => number) | null = null;
+  sightlineColliders: readonly Collider[] = [];
   /** 正在用固定眼位（角色模型此时应隐藏） */
   eyeActive = false;
   private eyeSaved: { yaw: number; pitch: number } | null = null;
@@ -395,6 +398,8 @@ export class CameraFollowSystem {
       return;
     }
     const tp = this.target.position;
+    const compressedFraming = this.observing ? 0 : this.compressedTargetFramingWeight?.(tp) ?? 0;
+    if (compressedFraming > 0) this.latchedYaw = null;
     if (!this.initialized) this.pivotY = tp.y;
     else this.pivotY = THREE.MathUtils.damp(this.pivotY, tp.y, cfg.pivotYDamping, dt);
     head.set(tp.x, this.pivotY + cfg.pivotHeight, tp.z);
@@ -415,7 +420,13 @@ export class CameraFollowSystem {
     const r = cfg.collisionRadius;
     const off = cfg.shoulderOffset;
     const skin = cfg.shoulderSkin;
-    const room = (dir: THREE.Vector3): number => (physics ? Math.max(0, Math.min(off, physics.sphereCast(head, dir, r, off + skin) - skin)) : off);
+    pivot.copy(head);
+    if (physics && this.lowerPivotInTightSpace && this.indoor && !this.observing &&
+      physics.sphereCast(head, UP, r, skin) === 0) {
+      lifted.copy(head).y -= 0.45;
+      if (physics.sphereCast(lifted, UP, r, skin) >= skin) pivot.copy(lifted);
+    }
+    const room = (dir: THREE.Vector3): number => (physics ? Math.max(0, Math.min(off, physics.sphereCast(pivot, dir, r, off + skin) - skin)) : off);
     left.copy(right).negate();
     const roomR = room(right);
     let roomL = -1;
@@ -423,7 +434,7 @@ export class CameraFollowSystem {
     // 后拉扫掠（从偏移 s 处的支点，未抬高）
     const backAt = (sd: number): number => {
       if (!physics) return maxD;
-      lifted.copy(head).addScaledVector(right, sd);
+      lifted.copy(pivot).addScaledVector(right, sd);
       return physics.sphereCast(lifted, back, r, maxD);
     };
     const gain = cfg.shoulderSwitchGain;
@@ -464,7 +475,7 @@ export class CameraFollowSystem {
       side *= 1 - above * (1 - THREE.MathUtils.smoothstep(this.currentDistance, 0.5, 1.6));
     }
     this.side = side;
-    pivot.copy(head).addScaledVector(right, side);
+    pivot.addScaledVector(right, side);
     // BUG-028：后拉空间不够 → 支点平滑抬高（决策用未抬高支点的扫掠，不形成反馈；抬高量再按向上扫掠夹住）
     if (physics) {
       const d0 = physics.sphereCast(pivot, back, r, maxD);
@@ -534,13 +545,37 @@ export class CameraFollowSystem {
     this.initialized = true;
 
     this.live.position.copy(pivot).addScaledVector(back, this.currentDistance);
+    let framingDistance = this.currentDistance;
+    if (physics && compressedFraming > 0 && this.sightlineColliders.length > 0) {
+      wallFront.set(tp.x, tp.y + 0.9, tp.z);
+      const clearDistance = (eye: THREE.Vector3): number => {
+        whisker.subVectors(eye, wallFront);
+        const distance = whisker.length();
+        if (distance === 0) return 0;
+        whisker.multiplyScalar(1 / distance);
+        return physics.sphereCast(wallFront, whisker, r, distance, 'camera', this.sightlineColliders);
+      };
+      const visibleDistance = clearDistance(this.live.position);
+      if (visibleDistance < this.live.position.distanceTo(wallFront) - 1e-4) {
+        this.live.position.copy(wallFront).addScaledVector(whisker, visibleDistance);
+        framingDistance = Math.min(framingDistance, visibleDistance);
+        if (visibleDistance < 0.55) {
+          lifted.copy(pivot).addScaledVector(back, Math.min(this.currentDistance, 0.6));
+          lifted.y += physics.sphereCast(lifted, UP, r, cfg.lowSpaceLift);
+          const fallbackDistance = clearDistance(lifted);
+          if (fallbackDistance > visibleDistance) {
+            this.live.position.copy(wallFront).addScaledVector(whisker, fallbackDistance);
+          }
+        }
+      }
+    }
     // 窄楼梯 / 螺旋梯里横着看（相机被挤到 1 m 内）时看不到前路：左右各探 0.9 rad，往空间大的一侧慢慢转；只在走动且没动鼠标时转（不跟移动方向走，A/D 不会绕圈）
     // 室内贴墙站定、相机被挤到 0.3 m 内时也转（不动鼠标 0.4 s 后）：背后没空间，转向楼梯走向才装得下汐
     // 一旦开始转就认定一个方向（两侧空间一样大时不来回晃），并且转到 0.8 m 才停，不在 0.3 m 刚出头时停在半路
     const squeezedIdle =
       this.indoor && this.idle > 0.4 && this.currentDistance < (this.wallTurn !== 0 ? 0.8 : 0.3);
     if (!squeezedIdle) this.wallTurn = 0;
-    if (physics && (this.walkNoLook || squeezedIdle) && !this.heightCapped && this.modeName === 'explore' && !this.observing && this.currentDistance < 1) {
+    if (physics && compressedFraming === 0 && (this.walkNoLook || squeezedIdle) && !this.heightCapped && this.modeName === 'explore' && !this.observing && this.currentDistance < 1) {
       let best = 0;
       let bestD = this.currentDistance + 0.2;
       // 贴墙站定时空间可能在侧后方更远处（灯室下方那几级要转 ~2 rad），多探几个角度
@@ -625,6 +660,25 @@ export class CameraFollowSystem {
       this.live.fov = this.fov.value + THREE.MathUtils.radToDeg(this.fovWiden * 2);
     }
     if (this.observing) this.updateFocus();
+    else if (compressedFraming > 0) {
+      const weight = compressedFraming *
+        (1 - THREE.MathUtils.smoothstep(framingDistance, 0.85, 1.4));
+      if (weight > 0) {
+        euler.setFromQuaternion(this.live.quaternion, 'YXZ');
+        framingDir.copy(tp).sub(this.live.position);
+        const depth = -framingDir.x * Math.sin(euler.y) - framingDir.z * Math.cos(euler.y);
+        const pitch = Math.atan2(this.pivotY + 0.9 - this.live.position.y, Math.max(depth, 0.001));
+        euler.x = THREE.MathUtils.lerp(euler.x, pitch, weight);
+        this.live.quaternion.setFromEuler(euler);
+        framingDir.y = this.pivotY + 0.9 - this.live.position.y;
+        framingDir.applyQuaternion(framingQ.copy(this.live.quaternion).invert());
+        if (-framingDir.z > this.camera.near) {
+          const halfFov = Math.atan2(Math.abs(framingDir.x), -framingDir.z * this.camera.aspect * 0.9);
+          const wideFov = Math.min(90, THREE.MathUtils.radToDeg(2 * halfFov));
+          this.live.fov = Math.max(this.live.fov, wideFov);
+        }
+      }
+    }
   }
 
   private frameTarget(headY: number, weight: number): void {

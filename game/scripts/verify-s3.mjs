@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import * as THREE from 'three';
-import { S3, S3_FRAME, toWorld, toLocal, treadSpan, treadTop, cameraYawFacing, alongDoor, polar, lampRoomFramingWeight } from '@/levels/s3/layout';
+import { S3, S3_FRAME, toWorld, toLocal, treadSpan, treadTop, cameraYawFacing, alongDoor, polar, towerFramingWeight } from '@/levels/s3/layout';
 import { bearingFrom } from '@/levels/s1/layout';
 import { buildS3Greybox, defaultS3GreyboxMaterials, setS3FixtureFallbacks } from '@/levels/s3/greybox';
 import { buildS3Facility } from '@/levels/s3/facility';
@@ -12,6 +12,7 @@ import { gameplay } from '@/config/gameplay';
 import { InputManager } from '@/systems/input/InputManager';
 import { EventBus } from '@/core/EventBus';
 import { nearFadeAlpha } from '@/render/nearFade';
+import { enableVerticalCutaway, OcclusionCutaway } from '@/render/occlusionCutaway';
 import { xiWetTarget } from '@/entities/xi/XiLook';
 import { buildS3Beam, S3_BEAM, rayPointDist } from '@/levels/s3/beam';
 import { PhysicsSystem, CharacterBody } from '@/systems/PhysicsSystem';
@@ -208,7 +209,7 @@ const beam = buildS3Beam(ph, frameRoot);
   const camera = new THREE.PerspectiveCamera(gameplay.camera.fov, 16 / 9, 0.1, 500);
   const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics: ph });
   follow.indoorVolumes = collectIndoorVolumes(gb.root);
-  follow.targetFramingWeight = lampRoomFramingWeight;
+  follow.targetFramingWeight = towerFramingWeight;
   const target = new THREE.Object3D();
   follow.target = target;
   const b = new CharacterBody();
@@ -559,6 +560,62 @@ const spiral = (k0, k1) => {
   return pts;
 };
 must('门内平台 → 下楼 → 底层 → 油阀前', walk([P.doorLanding, ...spiral(10, 1), P.stairBottom, [0.855, 0.2, 2.349]], 2.4), S3.groundFloorY);
+{
+  const dt = 1 / 60;
+  const doorYaw = gb.door.rotation.y;
+  gb.door.rotation.y += THREE.MathUtils.degToRad(S3.door.openDeg);
+  frameRoot.updateMatrixWorld(true);
+  const b = new CharacterBody();
+  ph.addBody(b);
+  const camera = new THREE.PerspectiveCamera(gameplay.camera.fov, 16 / 9, 0.1, 500);
+  const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics: ph });
+  follow.indoorVolumes = collectIndoorVolumes(gb.root);
+  follow.targetFramingWeight = towerFramingWeight;
+  const target = new THREE.Object3D();
+  follow.target = target;
+  const dir = new THREE.Vector3();
+  const focus = new THREE.Vector3();
+  const doorTread = S3.stair.landings.door.tread;
+  let poses = 0;
+  for (const radius of [2.58, 2.7, 2.74]) {
+    b.teleport(toWorld([0.855, S3.groundFloorY + 0.05, 2.349]));
+    for (let frame = 0; frame < 30; frame++) ph.step(dt);
+    const climb = spiral(1, doorTread + 3).map(([x, y, z]) => [x * radius / 2.5, y, z * radius / 2.5]);
+    for (const [i, point] of [P.stairBottom, ...climb].entries()) {
+      const dest = toWorld(point);
+      let frame = 0;
+      while (dir.subVectors(dest, b.position).setY(0).length() > 0.018 && frame++ < 240) {
+        dir.normalize().multiplyScalar(1.6);
+        b.velocity.x = dir.x;
+        b.velocity.z = dir.z;
+        ph.step(dt);
+      }
+      assert.ok(frame < 240, `油阀 → 门内平台：走不到踏步 ${i} @ r=${radius}`);
+      if (i < doorTread - 3) continue;
+      near(b.position.y, point[1], S3.stair.rise + 0.06, `返程踏步 ${i} @ r=${radius}`);
+      target.position.copy(b.position);
+      for (const pitch of [-0.55, -0.3, -0.1]) {
+        for (let yaw = 0; yaw < 360; yaw += 10) {
+          follow.yaw = THREE.MathUtils.degToRad(yaw);
+          follow.pitch = pitch;
+          follow.snap();
+          follow.update(dt);
+          const tag = `返程踏步 ${i} @ r=${radius} / yaw=${yaw}° / pitch=${pitch}`;
+          assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) >= 0.35, `${tag}：汐被近距淡出`);
+          focus.copy(target.position).y += 0.9;
+          assert.ok(focus.clone().applyMatrix4(camera.matrixWorldInverse).z < -0.3, `${tag}：遮挡透视深度不足`);
+          focus.project(camera);
+          assert.ok(Math.abs(focus.x) < 1 && Math.abs(focus.y) < 1 && Math.abs(focus.z) < 1, `${tag}：汐不在画面内`);
+          poses++;
+        }
+      }
+    }
+  }
+  ph.removeBody(b);
+  gb.door.rotation.y = doorYaw;
+  frameRoot.updateMatrixWorld(true);
+  out.push(`油阀 → 外侧螺旋梯 → 开门平台：${poses} 个返程机位保留汐与遮挡透视 ✓`);
+}
 must('底层 → 窗口镜前', walk([P.stairBottom, [1.6, 0.2, -0.3]], 0.2), S3.groundFloorY);
 for (const [name, p] of [
   ['油箱', polar(2.3, 40, S3.groundFloorY)],
@@ -970,6 +1027,97 @@ const wz = (o) => new THREE.Vector3(0, 0, 1).transformDirection(o.matrixWorld);
     const c0 = toLocal(kh0);
     const c1 = toLocal(wp(art3.findNode(art.door, 'door-keyhole')));
     assert.ok(Math.hypot(c1.x, c1.z) < Math.hypot(c0.x, c0.z), '门向内开');
+
+    enableVerticalCutaway(gb.door);
+    const cutaway = new OcclusionCutaway(frameRoot);
+    const camera = new THREE.PerspectiveCamera(gameplay.camera.fov, 1.53, 0.1, 500);
+    const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics: ph });
+    follow.target = new THREE.Object3D();
+    follow.indoorVolumes = collectIndoorVolumes(gb.root);
+    follow.targetFramingWeight = towerFramingWeight;
+    const doorMeshes = [];
+    art.door.traverseVisible((o) => { if (o.isMesh) doorMeshes.push(o); });
+    cutaway.update(0, camera, follow.target.position, true);
+    const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' };
+    doorMeshes[0].material.onBeforeCompile(shader);
+    const { cutFocus, cutUp, cutParams, cutNearRange } = shader.uniforms;
+    assert.match(shader.fragmentShader, /dot\(cutF - cutP, cutHorizontal\) > 0\.0/);
+    for (const mesh of doorMeshes) {
+      for (const mat of [mesh.material].flat()) assert.match(mat.customProgramCacheKey(), /\|cutaway-vertical$/);
+    }
+    const b = new CharacterBody();
+    ph.addBody(b);
+    doorCol.enabled = false;
+    const ray = new THREE.Raycaster(), goal = new THREE.Vector3(), dir = new THREE.Vector3();
+    const fragment = new THREE.Vector3(), focus = new THREE.Vector3(), up = cutUp.value;
+    const horizontal = new THREE.Vector3(), towardFocus = new THREE.Vector3();
+    const dt = 1 / 60;
+    for (const [name, start] of [
+      ['入塔首圈', [alongDoor(4.5, 0, S3.door.y0), P.doorLanding]],
+      ['油阀返程', [[0.855, S3.groundFloorY, 2.349], P.stairBottom]],
+    ]) {
+      let poses = 0, closeHits = 0, intersections = 0;
+      for (const radius of [2.3, 2.45, 2.58, 2.7, 2.74]) {
+        b.teleport(toWorld(start[0]).add(new THREE.Vector3(0, 0.05, 0)));
+        for (let i = 0; i < 30; i++) ph.step(dt);
+        const k = S3.stair.landings.door.tread;
+        const stairs = (name === '入塔首圈' ? spiral(k, k + 7) : spiral(1, k + 3))
+          .map(([x, y, z]) => [x * radius / 2.5, y, z * radius / 2.5]);
+        for (const point of [...start.slice(1), ...stairs]) {
+          const dest = toWorld(point);
+          let i = 0;
+          while (dir.subVectors(dest, b.position).setY(0).length() > 0.018 && i++ < 240) {
+            dir.normalize().multiplyScalar(1.6);
+            b.velocity.x = dir.x;
+            b.velocity.z = dir.z;
+            ph.step(dt);
+            if ((i - 1) % 4 !== 0 || b.position.y < 1.6 || b.position.y > 4.2) continue;
+            follow.target.position.copy(b.position);
+            for (const pitch of [-0.55, -0.3, -0.1]) {
+              for (let yaw = 0; yaw < 360; yaw += 10) {
+                follow.yaw = THREE.MathUtils.degToRad(yaw);
+                follow.pitch = pitch;
+                follow.snap();
+                follow.update(dt);
+                cutaway.update(0, camera, b.position, true);
+                focus.copy(cutFocus.value).z *= -1;
+                const tag = `${name} r=${radius} yaw=${yaw}° pitch=${pitch} at ${toLocal(b.position).toArray().map(n => n.toFixed(2))}`;
+                assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) >= 0.35 && focus.z < -0.3, tag);
+                poses++;
+                for (const height of [0.9, gameplay.camera.pivotHeight]) {
+                  goal.copy(b.position).y += height;
+                  dir.subVectors(goal, camera.position);
+                  ray.far = dir.length();
+                  ray.set(camera.position, dir.normalize());
+                  for (const hit of ray.intersectObjects(doorMeshes, false)) {
+                    fragment.copy(hit.point).applyMatrix4(camera.matrixWorldInverse);
+                    const depth = -fragment.z, targetDepth = -focus.z;
+                    if (depth < camera.near) continue;
+                    intersections++;
+                    const [width, height, margin, feet] = cutParams.value;
+                    const t = Math.max(depth / targetDepth, 0.01);
+                    const rim = Math.hypot((fragment.x / t - focus.x) / width, (fragment.y / t - focus.y) / height);
+                    towardFocus.subVectors(focus, fragment);
+                    horizontal.copy(fragment).addScaledVector(up, -fragment.dot(up));
+                    const oldDepth = depth < targetDepth - Math.min(margin, targetDepth * 0.3);
+                    if (!oldDepth) closeHits++;
+                    assert.ok((oldDepth || towardFocus.dot(horizontal) > 0) && towardFocus.dot(up) < feet
+                      && (rim <= 0.75 || depth <= cutNearRange.value.x), `${tag}：门扇挡住汐`);
+                  }
+                }
+              }
+            }
+          }
+          assert.ok(i < 240, `${name}：走不到 ${point}`);
+        }
+      }
+      assert.ok(intersections > 0, `${name}：扫掠未盖到门扇遮挡`);
+      if (name === '油阀返程') assert.ok(closeHits > 0, '油阀返程：未盖到进入旧深度余量的门扇片元');
+      out.push(`${name}：${poses} 个机位 / ${intersections} 个真实门扇交点（${closeHits} 个在旧深度余量内）不遮汐 ✓`);
+    }
+    ph.removeBody(b);
+    doorCol.enabled = true;
+    cutaway.reset();
     gb.door.rotation.y = S3.door.hingeRotY;
     art.door.removeFromParent();
     stand.removeFromParent();

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { AssetLoader } from '@/assets/AssetLoader';
 import { manifest } from '@/assets/manifest';
 import { disposeObject3D } from '@/core/dispose';
+import { enableVerticalCutaway } from '@/render/occlusionCutaway';
 import { SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { Water } from '@/world/Water';
 import {
@@ -51,7 +52,7 @@ interface BeamSegment {
   mat: THREE.MeshBasicMaterial;
 }
 
-function makeMirrorRig(pos: Point, guideLength: number): MirrorRig {
+function makeMirrorRig(pos: Point, guideLength: number, verticalCutaway = false): MirrorRig {
   const group = new THREE.Group();
   group.position.set(pos[0], pos[1], pos[2]);
 
@@ -105,7 +106,8 @@ function makeMirrorRig(pos: Point, guideLength: number): MirrorRig {
   guide.position.set(0, 0, -guideLength * 0.5 - 0.15);
   pivot.add(guide);
 
-  return { group, pivot, plateMat, guideMat };
+  if (verticalCutaway) enableVerticalCutaway(group);
+  return { group, pivot, plateMat: plate.material, guideMat };
 }
 
 function makeBeamSegment(from: Point, to: Point, radius = 0.11): BeamSegment {
@@ -238,7 +240,7 @@ export class BellTowerArt {
     this.root.add(sluicePost);
 
     // 3. Three rotatable guide mirrors
-    this.baseMirror = makeMirrorRig(BASE_MIRROR_POS, 4.2);
+    this.baseMirror = makeMirrorRig(BASE_MIRROR_POS, 4.2, true);
     this.baseMirror.pivot.rotation.y = puzzles.baseMirrorYaw;
     this.root.add(this.baseMirror.group);
 

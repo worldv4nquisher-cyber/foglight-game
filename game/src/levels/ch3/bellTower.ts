@@ -16,6 +16,8 @@ export const S2_RETURN_POS: Point = [CX, Y0, -78.2];
 // Level 1 (y = 11.0): Tidal Counterweight Chamber
 export const WELL_SLUICE_POS: Point = [CX - 3.2, Y0, CZ + 3.8];
 export const BASE_MIRROR_POS: Point = [CX + 3.0, Y0, CZ + 2.4];
+export const MIRROR_BODY_RADIUS = 0.54;
+export const MIRROR_BODY_HEIGHT = 1.6;
 export const EAST_WINDOW_LIGHT: Point = [CX + 5.7, Y0 + 2.6, CZ];
 export const SHAFT_BASE_POINT: Point = [CX, Y0 + 2.2, CZ];
 
@@ -89,6 +91,17 @@ export class BellTowerPuzzles {
 
   get targetWellWater(): number {
     return this.wellFlooded ? WELL_HIGH_WATER : WELL_LOW_WATER;
+  }
+
+  get hintStep() {
+    if (this.lampLit) return 'lit';
+    if (!this.counterweightFree) return this.wellFlooded ? 'flooding' : 'sluice';
+    if (!this.baseMirrorAligned) return 'base';
+    if (!this.southMirrorAligned) return 'south';
+    if (!this.northMirrorAligned) return 'north';
+    if (!this.bellRung) return 'winch';
+    if (!this.ignitionReady) return 'toll';
+    return 'ignition';
   }
 
   get wellTransitioning(): boolean {

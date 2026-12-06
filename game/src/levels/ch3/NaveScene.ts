@@ -6,13 +6,14 @@ import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
 import { BaseScene } from '@/scenes/BaseScene';
+import { OcclusionCutaway } from '@/render/occlusionCutaway';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
-import { buildChapelIsland } from './chapel';
-import { STAGES, VIEWS, type Point, type Stage } from './layout';
+import { buildChapelIsland, CLOISTER_PIERS } from './chapel';
+import { cloisterCameraWeight, STAGES, VIEWS, type Point, type Stage } from './layout';
 import {
   addNaveColliders,
   CLOISTER_SAFE,
@@ -59,6 +60,7 @@ export class NaveScene extends BaseScene {
   private readonly physics = new PhysicsSystem();
   private readonly entities = new EntityManager(this.scene);
   private readonly follow: CameraFollowSystem;
+  private pierCutaway: OcclusionCutaway | null = null;
   private rig!: PlayerRig;
   private readonly sky = new SkyDome(180);
   private art!: NaveArt;
@@ -90,6 +92,7 @@ export class NaveScene extends BaseScene {
       physics: this.physics,
       events: game.events,
     });
+    this.follow.compressedTargetFramingWeight = cloisterCameraWeight;
     const spawn = v(STAGES.s1.spawn);
     const heading = v(STAGES.s1.look).sub(spawn);
     this.follow.yaw = Math.atan2(-heading.x, -heading.z);
@@ -118,7 +121,11 @@ export class NaveScene extends BaseScene {
     fill.position.set(12, 16, 18);
     this.scene.add(fill);
 
-    this.scene.add(buildChapelIsland(this.physics, true));
+    const chapel = buildChapelIsland(this.physics, true);
+    this.scene.add(chapel);
+    const piers = chapel.getObjectByName(CLOISTER_PIERS);
+    if (piers) this.pierCutaway = new OcclusionCutaway(piers);
+    this.follow.sightlineColliders = this.physics.colliders.filter((c) => c.name === CLOISTER_PIERS);
     this.colliders = addNaveColliders(this.physics);
     this.colliders.sync(this.puzzles);
 
@@ -255,7 +262,7 @@ export class NaveScene extends BaseScene {
           : ['barge-sluice', '先在东回廊操作三档潮汐闸，退到低潮就能下中殿推浮驳。']
         : !p.mirrorAligned
           ? p.tide === 'mid'
-            ? ['mirror-mid', '沿东侧木栈桥走上浮驳，用 A/D 旋转铜镜对准北拱高处透镜。']
+            ? ['mirror-mid', '沿东侧木栈桥走上浮驳，用 A / D 或 Q / E 旋转铜镜对准北拱高处透镜。']
             : ['mirror-sluice', '切到中潮，浮驳会升至与东侧栈桥齐平，可登驳调整铜镜。']
           : p.tide === 'high'
             ? ['beam-high', '天光正射向北拱光感锁，稍等石闸门开启。']
@@ -308,11 +315,14 @@ export class NaveScene extends BaseScene {
 
     if (this.mechanism === 'mirror') {
       const p = this.puzzles;
-      const status = p.mirrorAligned ? '已对准北拱透镜' : `偏转 ${p.mirrorStep * 60}°`;
-      ui.hud.setPuzzleBar(`浮驳铜镜\u3000${status}\u3000|\u3000Q / E 旋转 · Tab / 右键 退出`);
-      if (stepDir !== 0 && p.rotateMirror(stepDir)) {
+      if (input.consumePressed('resetPuzzle')) {
+        p.resetMirror();
+        this.playSfx('sfx-mirror-click', 0.45);
+      } else if (stepDir !== 0 && p.rotateMirror(stepDir)) {
         this.playSfx('sfx-mirror-click', 0.75);
       }
+      const status = p.mirrorAligned ? '已对准北拱透镜' : `偏转 ${p.mirrorStep * 60}°`;
+      ui.hud.setPuzzleBar(`浮驳铜镜\u3000${status}\u3000|\u3000A / D 或 Q / E 旋转 · R 重置 · Tab / 右键 退出`);
     }
   }
 
@@ -455,6 +465,7 @@ export class NaveScene extends BaseScene {
   private positionCamera(dt: number): void {
     if (!this.shot) {
       this.follow.update(dt);
+      this.pierCutaway?.update(dt, this.camera, this.rig.entity.object3D.position, this.follow.modeName === 'explore' && !this.follow.eyeActive);
       return;
     }
     this.camera.position.copy(v(this.shot[0]));
@@ -465,6 +476,7 @@ export class NaveScene extends BaseScene {
 
   override exit(): void {
     this.ready = false;
+    this.pierCutaway?.reset();
     this.closeReading();
     this.exitMechanism();
     for (const [key] of AMBIENT) this.game.audio.stopLoop(key);

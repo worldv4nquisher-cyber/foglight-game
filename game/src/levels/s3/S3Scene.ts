@@ -16,12 +16,13 @@ import { collectIndoorVolumes } from '@/systems/CameraFollowSystem';
 import type { CameraKey } from '@/systems/camera/CameraTrack';
 import type { TextId } from '@/content/text';
 import type { Collider } from '@/systems/PhysicsSystem';
-import { S3, S3_FRAME, alongDoor, cameraYawFacing, lampRoomFramingWeight, toLocal, toWorld } from './layout';
+import { S3, S3_FRAME, alongDoor, cameraYawFacing, towerFramingWeight, toLocal, toWorld } from './layout';
 import { buildS3Greybox, defaultS3GreyboxMaterials, setS3FixtureFallbacks, type S3Greybox } from './greybox';
 import { buildS3Art, S3_DOOR_PROP_KEY, type S3Art } from './art';
 import { buildS3Puzzles, type S3Puzzles } from './puzzles';
 import { S3Ending } from './ending';
 import { doorLightmapScale } from '@/render/lightmap';
+import { enableVerticalCutaway } from '@/render/occlusionCutaway';
 import { EndingMusic } from '@/systems/audio/endingMusic';
 import { s3UpperLayerGain } from './music';
 import { S3_TOWER_CLOSED_LM } from '@/levels/lightmaps';
@@ -91,11 +92,12 @@ export class S3Scene extends LevelScene {
     for (const m of this.greybox.colliders) this.colliderOf.set(m, this.physics.addMesh(m));
     for (const m of this.greybox.walls) this.physics.addMesh(m, { kind: 'wall', blocksCamera: m.userData.blocksCamera === true });
     this.cameraFollow.indoorVolumes = collectIndoorVolumes(this.greybox.root);
-    this.cameraFollow.targetFramingWeight = lampRoomFramingWeight;
+    this.cameraFollow.targetFramingWeight = towerFramingWeight;
 
     this.art = buildS3Art(this.game.assets);
     this.frame.add(this.art.root);
     if (this.art.door) this.greybox.door.add(this.art.door);
+    enableVerticalCutaway(this.greybox.door);
     this.setGreyboxVisible(!this.art.loaded || greyboxVisible);
     this.frame.updateMatrixWorld(true);
   }

@@ -1,3 +1,4 @@
+import { MathUtils, type Vector3 } from 'three';
 import type { Point } from '@/levels/ch2/layout';
 
 export type { Point };
@@ -37,6 +38,13 @@ export const BRIDGE_FROM: Point = [0, 11.0, -63.2];
 export const BRIDGE_TO: Point = [0, 11.0, -78.2];
 
 export const TOWER_CENTER = { x: 0, baseY: 11.0, z: -92.0 } as const;
+
+export function cloisterCameraWeight({ x, y, z }: Vector3): number {
+  const s = MathUtils.smoothstep;
+  return s(x, 7.1, 7.55) * (1 - s(x, 12.35, 12.7)) *
+    s(z, -28.5, -27.5) * (1 - s(z, 10.5, 11.5)) *
+    s(y, 1.6, 1.95) * (1 - s(y, 2.15, 2.65));
+}
 
 export const VIEWS: Record<Stage, Record<string, readonly [eye: Point, target: Point]>> = {
   s1: {

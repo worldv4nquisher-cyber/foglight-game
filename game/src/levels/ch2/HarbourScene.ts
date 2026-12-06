@@ -309,7 +309,14 @@ export class HarbourScene extends BaseScene {
     this.entities.fixedUpdate(dt);
     this.physics.step(dt);
     this.rig.body.afterPhysics();
-    p.tides.checkRecall({ position: this.rig.body.position, onGround: this.rig.body.body.onGround, busy: this.rig.controller.busy || p.sailing });
+    const body = this.rig.body.body;
+    const busy = this.rig.controller.busy || p.sailing;
+    if (!busy && !body.onGround && body.velocity.y < 0 && p.atOrBelowWaterline(body.position)) {
+      body.velocity.y = 0;
+      void this.recall();
+    } else {
+      p.tides.checkRecall({ position: body.position, onGround: body.onGround, busy });
+    }
   }
 
   override update(dt: number, alpha: number): void {

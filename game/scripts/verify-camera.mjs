@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { gameplay } from '@/config/gameplay';
+import { gameConfig } from '@/config/gameConfig';
 import { EventBus } from '@/core/EventBus';
 import { InputManager } from '@/systems/input/InputManager';
 import { PhysicsSystem, CharacterBody } from '@/systems/PhysicsSystem';
@@ -14,8 +15,15 @@ import { buildS1Greybox } from '@/levels/s1/greybox';
 import { S1, pierPoint } from '@/levels/s1/layout';
 import { S1_ROCKS } from '@/levels/s1/rocks';
 import { ViewpointTarget, viewAlignment } from '@/entities/components/ViewpointTarget';
+import { createPlayer } from '@/entities/createPlayer';
 import { buildTestCourse } from '@/world/testCourse';
 import { CharacterNearFade, nearFadeAlpha } from '@/render/nearFade';
+import { OcclusionCutaway } from '@/render/occlusionCutaway';
+import { buildChapelIsland, CLOISTER_PIERS } from '@/levels/ch3/chapel';
+import { cloisterCameraWeight, STAGES as CH3_STAGES, TOWER_CENTER } from '@/levels/ch3/layout';
+import { addNaveColliders, NavePuzzles } from '@/levels/ch3/nave';
+import { BellTowerArt } from '@/levels/ch3/bellTowerArt';
+import { BASE_MIRROR_POS, BellTowerPuzzles, MIRROR_BODY_HEIGHT, MIRROR_BODY_RADIUS, MIRROR_STEPS } from '@/levels/ch3/bellTower';
 
 const cfg = gameplay.camera;
 const DEG = Math.PI / 180;
@@ -893,6 +901,440 @@ await test('BUG-028 角色近距淡出：nearFadeAlpha 0.35 m 以内 0、0.9 m �
   assert.equal(body.material.opacity, 1);
   assert.ok(Math.abs(hair.opacity - 0.8) < 1e-9);
   return `淡出 ${n0}–${n1} m · 3 个材质 alphaHash · 钢笔 / 幽灵预写不动 · 恢复原值`;
+});
+
+function cloisterYawOffset(camera, follow) {
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  const delta = Math.atan2(-direction.x, -direction.z) - follow.moveYaw;
+  return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) / DEG;
+}
+
+await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面不会遮住汐', () => {
+  const physics = new PhysicsSystem();
+  const chapel = buildChapelIsland(physics, true);
+  addNaveColliders(physics).sync(new NavePuzzles());
+  chapel.updateMatrixWorld(true);
+  const piers = chapel.getObjectByName(CLOISTER_PIERS);
+  assert.ok(piers);
+  const mesh = piers.children[0];
+  assert.ok(mesh.isInstancedMesh && mesh.count === 14);
+  mesh.geometry.computeBoundingBox();
+  const m = new THREE.Matrix4();
+  const bounds = Array.from({ length: mesh.count }, (_, i) => {
+    mesh.getMatrixAt(i, m);
+    return mesh.geometry.boundingBox.clone().applyMatrix4(m.premultiply(mesh.matrixWorld));
+  });
+
+  const body = new CharacterBody();
+  physics.addBody(body);
+  const camera = new THREE.PerspectiveCamera(cfg.fov, 1.53, 0.1, 500);
+  const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics });
+  follow.compressedTargetFramingWeight = cloisterCameraWeight;
+  follow.sightlineColliders = physics.colliders.filter((c) => c.name === CLOISTER_PIERS);
+  assert.equal(follow.sightlineColliders.length, mesh.count);
+  const target = new THREE.Object3D();
+  follow.target = target;
+  const cutaway = new OcclusionCutaway(piers);
+  cutaway.update(0, camera, target.position, true);
+  const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' };
+  mesh.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /dot\(cutF - cutP, cutHorizontal\) > 0\.0/);
+  const { cutFocus, cutParams, cutUp, cutNearRange } = shader.uniforms;
+  const ray = new THREE.Raycaster();
+  const dest = new THREE.Vector3(), dir = new THREE.Vector3(), sample = new THREE.Vector3();
+  const focus = new THREE.Vector3(), fragment = new THREE.Vector3(), toFocus = new THREE.Vector3(), horizontal = new THREE.Vector3();
+  const walk = (x, z, frames) => {
+    dest.set(x, 2, z);
+    for (let i = 0; i < frames; i++) {
+      dir.subVectors(dest, body.position).setY(0);
+      if (dir.length() < 0.025) break;
+      dir.normalize().multiplyScalar(gameplay.player.walkSpeed);
+      body.velocity.x = dir.x;
+      body.velocity.z = dir.z;
+      physics.step(DT);
+    }
+    body.velocity.set(0, 0, 0);
+    physics.step(DT);
+  };
+  let poses = 0, blockedRays = 0, closeHits = 0, settledChecks = 0, uphillChecks = 0, maxYawOffset = 0;
+  for (const z of [3.55, 3.25, 3, 2.75, 2.5, 0.55, -2.6, -3, -3.35, -3.58, -8.5, -9, -9.5, -14.5, -15, -15.5]) {
+    body.teleport(new THREE.Vector3(...CH3_STAGES.s1.spawn).add(new THREE.Vector3(0, 0.1, 0)));
+    for (let i = 0; i < 30; i++) physics.step(DT);
+    walk(9.5, z, 1400);
+    assert.ok(body.onGround && Math.abs(body.position.z - z) < 0.08);
+    for (const x of [8.6, 8.36, 8.23, 8.06, 7.95, 7.79]) {
+      walk(x, z, 80);
+      assert.ok(body.onGround && body.position.x < 8.7);
+      target.position.copy(body.position);
+      for (const pitch of [cfg.minPitchDeg * DEG, -0.55, -0.3, -0.1, 0, 0.2, 0.42, 0.65, 0.8, cfg.maxPitchDeg * DEG]) for (let yaw = 0; yaw < 360; yaw += 5) {
+        follow.pitch = pitch;
+        follow.yaw = yaw * DEG;
+        follow.snap();
+        follow.update(DT);
+        if (z === 3.55 && x === 8.6 && yaw === 225 && pitch === -0.3) {
+          for (let i = 0; i < 60; i++) follow.update(DT);
+          const chest = target.position.clone().add(new THREE.Vector3(0, 0.9, 0));
+          assert.ok(camera.position.distanceTo(chest) < 1, '应在柱前缩短相机距离');
+          settledChecks++;
+        }
+        cutaway.update(0, camera, target.position, true);
+        focus.copy(cutFocus.value).z *= -1;
+        const up = cutUp.value;
+        const [w, h, margin, feet] = cutParams.value;
+        const tag = `x=${body.position.x.toFixed(2)}, z=${body.position.z.toFixed(2)}, yaw=${yaw}, pitch=${pitch}`;
+        maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
+        assert.ok(!bounds.some((box) => box.containsPoint(camera.position)), `${tag}：相机进入柱内`);
+        if (pitch > 0 && follow.currentDistance <= 0.85) {
+          sample.copy(target.position).y += 0.9;
+          sample.project(camera);
+          if (z === 3.55 && x === 8.6 && yaw === 25 && pitch === cfg.maxPitchDeg * DEG) {
+            assert.ok(Math.abs(sample.y) < 1 && Math.abs(sample.z) < 1, '贴柱最大仰角应将汐胸口保留在取景深度内');
+          }
+          if (Math.abs(sample.y) < 1 && Math.abs(sample.z) < 1) {
+            uphillChecks++;
+            assert.ok(Math.abs(sample.x) < 1, `${tag}：贴柱仰视时汐胸口从侧边离开画面`);
+          }
+        }
+        poses++;
+        for (const height of [0.9, cfg.pivotHeight]) {
+          sample.copy(target.position).y += height;
+          dir.subVectors(sample, camera.position);
+          ray.far = dir.length();
+          ray.set(camera.position, dir.normalize());
+          for (const hit of ray.intersectObject(mesh, false)) {
+            fragment.copy(hit.point).applyMatrix4(camera.matrixWorldInverse);
+            const depth = -fragment.z, targetDepth = -focus.z;
+            if (depth < camera.near) continue;
+            blockedRays++;
+            const t = Math.max(depth / targetDepth, 0.01);
+            const rim = Math.hypot((fragment.x / t - focus.x) / w, (fragment.y / t - focus.y) / h);
+            const oldDepth = depth < targetDepth - Math.min(margin, targetDepth * 0.3);
+            if (!oldDepth) closeHits++;
+            toFocus.subVectors(focus, fragment);
+            horizontal.copy(fragment).addScaledVector(up, -fragment.dot(up));
+            assert.ok(targetDepth > 0.3 && (oldDepth || toFocus.dot(horizontal) > 0) && toFocus.dot(up) < feet
+              && (rim <= 0.75 || depth <= cutNearRange.value.x), `${tag}：真实柱面仍挡住汐`);
+          }
+        }
+      }
+    }
+  }
+  cutaway.update(0, camera, target.position, false);
+  assert.equal(cutFocus.value.z, 0);
+  assert.equal(settledChecks, 1);
+  assert.equal(blockedRays, 0, '碰撞保护应让相机与汐之间没有柱面');
+  assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
+  return `${poses} 个机位无穿柱、${blockedRays} 个真实柱面交点不遮挡（含 ${closeHits} 个过近片元）；${uphillChecks} 个近身仰视机位无侧向裁切；最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
+});
+
+await test('沉廊泊口：冲刺贴柱后抬镜，近距离镜头仍框住汐', () => {
+  const sensitivity = gameConfig.camera.mouseSensitivity;
+  const run = (initialYawOffset, secondRoute = false) => {
+    const physics = new PhysicsSystem();
+    const chapel = buildChapelIsland(physics, true);
+    chapel.updateMatrixWorld(true);
+    const piers = chapel.getObjectByName(CLOISTER_PIERS);
+    const cutaway = new OcclusionCutaway(piers);
+    const puzzles = new NavePuzzles();
+    const colliders = addNaveColliders(physics);
+    const camera = new THREE.PerspectiveCamera(cfg.fov, 4 / 3, 0.1, 500);
+    const events = new EventBus();
+    const input = new InputManager(events);
+    const follow = new CameraFollowSystem(camera, input, { physics, events });
+    follow.compressedTargetFramingWeight = cloisterCameraWeight;
+    follow.sightlineColliders = physics.colliders.filter((c) => c.name === CLOISTER_PIERS);
+    const spawn = new THREE.Vector3(...CH3_STAGES.s1.spawn);
+    const heading = new THREE.Vector3(...CH3_STAGES.s1.look).sub(spawn);
+    const rig = createPlayer({ input, events, assets: { has: () => false, getAnimations: () => [] } },
+      physics, spawn.add(new THREE.Vector3(0, 0.1, 0)), () => follow.moveYaw);
+    const target = rig.entity.object3D;
+    follow.target = target;
+    follow.yaw = Math.atan2(-heading.x, -heading.z);
+    follow.pitch = Math.atan2(heading.y - 1.35, Math.hypot(heading.x, heading.z));
+    follow.snap();
+    let maxYawOffset = 0;
+    const frame = (n) => {
+      for (let i = 0; i < n; i++) {
+        input.beginFrame();
+        puzzles.fixedUpdate(DT);
+        colliders.sync(puzzles);
+        rig.entity.fixedUpdate(DT);
+        physics.step(DT);
+        rig.body.afterPhysics();
+        rig.entity.update(DT, 1);
+        follow.update(DT);
+        cutaway.update(DT, camera, target.position, true);
+        maxYawOffset = Math.max(maxYawOffset, cloisterYawOffset(camera, follow));
+        input.endFrame();
+      }
+    };
+    const mouse = (x, y) => {
+      input.addLook(sensitivity * x, sensitivity * y);
+      frame(60);
+    };
+    const key = (code, down) => input.setRaw('kbm', code, down);
+    const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' };
+    cutaway.update(0, camera, target.position, true);
+    piers.children[0].material.onBeforeCompile(shader);
+    const focus = shader.uniforms.cutFocus.value;
+    const up = shader.uniforms.cutUp.value;
+    const params = shader.uniforms.cutParams.value;
+    const nearRange = shader.uniforms.cutNearRange.value;
+    const chest = new THREE.Vector3(), direction = new THREE.Vector3(), fragment = new THREE.Vector3();
+    const delta = new THREE.Vector3(), horizontal = new THREE.Vector3();
+    const ray = new THREE.Raycaster();
+    const check = (label, clearSightline = false) => {
+      chest.copy(target.position).y += 0.9;
+      chest.project(camera);
+      assert.ok(focus.z > 0.3 && Math.abs(chest.x) < 0.85 && Math.abs(chest.y) < 0.85
+        && Math.abs(chest.z) < 1, `${label}：汐胸口离开画面或透视焦点关闭`);
+      for (const h of [0.9, cfg.pivotHeight]) for (const x of [-0.13, 0, 0.13]) {
+        chest.copy(target.position).x += x;
+        chest.y += h;
+        direction.subVectors(chest, camera.position);
+        ray.far = direction.length();
+        ray.set(camera.position, direction.normalize());
+        for (const hit of ray.intersectObject(piers.children[0], false)) {
+          fragment.copy(hit.point).applyMatrix4(camera.matrixWorldInverse);
+          const depth = -fragment.z;
+          if (depth < camera.near) continue;
+          assert.ok(!clearSightline, `${label}：真实柱面挡住视线`);
+          delta.set(focus.x, focus.y, -focus.z).sub(fragment);
+          horizontal.copy(fragment).addScaledVector(up, -fragment.dot(up));
+          const inFront = depth < focus.z - Math.min(params.z, focus.z * 0.3) || delta.dot(horizontal) > 0;
+          const t = Math.max(depth / focus.z, 0.01);
+          const rim = Math.hypot((fragment.x / t - focus.x) / params.x, (fragment.y / t - focus.y) / params.y);
+          assert.ok(inFront && delta.dot(up) < params.w && (rim <= 0.75 || depth <= nearRange.x),
+            `${label}：真实柱面仍挡住汐`);
+        }
+      }
+    };
+    const hold = (seconds, ...keys) => {
+      for (const code of keys) key(code, true);
+      frame(Math.round(seconds / DT));
+      for (const code of keys) key(code, false);
+    };
+    if (secondRoute) {
+      frame(60);
+      mouse(190, 0);
+      hold(4.8, 'KeyW');
+      hold(1, 'KeyA');
+      hold(5.2, 'ShiftLeft', 'KeyW');
+      hold(1.5, 'KeyA');
+      mouse(325, 90);
+      hold(3, 'KeyA');
+      mouse(420, 160);
+      mouse(180, -80);
+      hold(1.6, 'KeyW');
+      frame(60);
+      assert.ok(rig.body.onGround && rig.body.body.actualVelocity.length() < 0.01);
+      check('W1.6', true);
+      assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
+      cutaway.reset();
+      follow.dispose();
+      physics.clear();
+      return `最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
+    }
+    mouse(initialYawOffset / -sensitivity, 0);
+    hold(6.4, 'KeyW', 'ShiftLeft');
+    assert.ok(target.position.z < -8 && rig.body.onGround);
+    hold(3.5, 'KeyA');
+    frame(60);
+    assert.ok(rig.body.onGround && rig.body.body.actualVelocity.length() < 0.01);
+    mouse(85, 105);
+    check('+85,+105');
+    mouse(280, 0);
+    check('+280,0');
+    mouse(110, -140);
+    check('+110,-140');
+    const boom = follow.currentDistance;
+    const depth = focus.z;
+    if (initialYawOffset !== 0) {
+      assert.ok(boom < 0.3 && follow.pitch > 0.1, '应覆盖抬镜时的压缩机位');
+      const replayPitch = follow.pitch;
+      for (const pitch of [-0.25, -0.1, 0, 0.07, 0.1, 0.2, 0.3, 0.42]) {
+        mouse(0, (follow.pitch - pitch) / sensitivity);
+        check(`pitch=${pitch}`);
+      }
+      mouse(0, (follow.pitch - replayPitch) / sensitivity);
+      key('KeyW', true);
+      frame(15);
+      key('KeyW', false);
+    }
+    assert.ok(maxYawOffset <= 1, `相机与移动朝向相差 ${maxYawOffset.toFixed(3)}°`);
+    cutaway.reset();
+    follow.dispose();
+    physics.clear();
+    return `boom ${boom.toFixed(3)} m / focus ${depth.toFixed(3)} m / 最大朝向偏差 ${maxYawOffset.toFixed(3)}°`;
+  };
+  return `默认出发 ${run(0)}；偏航出发 ${run(-0.33)}；第二条跑法 ${run(0, true)}`;
+});
+
+await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不遮住汐', () => {
+  const physics = new PhysicsSystem();
+  const root = buildChapelIsland(physics, false, false, true);
+  const puzzles = new BellTowerPuzzles();
+  puzzles.toggleWellSluice();
+  for (let i = 0; i < 240; i++) puzzles.fixedUpdate(DT);
+  const art = new BellTowerArt(undefined, puzzles);
+  root.add(art.root);
+  root.updateMatrixWorld(true);
+  const center = new THREE.Vector3(...BASE_MIRROR_POS);
+  const mirror = art.root.children.find((o) => o.isGroup && o.position.equals(center));
+  assert.ok(mirror);
+  const opaque = [];
+  mirror.traverse((o) => { if (o.isMesh && !o.material.transparent) opaque.push(o); });
+
+  const treads = [], stairSolids = [];
+  const m = new THREE.Matrix4(), inverse = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), scale = new THREE.Vector3();
+  const { x, baseY, z } = TOWER_CENTER;
+  for (const batch of root.children.filter((o) => o.isInstancedMesh)) {
+    for (let i = 0; i < batch.count; i++) {
+      batch.getMatrixAt(i, m);
+      m.premultiply(batch.matrixWorld).decompose(p, q, scale);
+      const tread = Math.abs(Math.abs(p.x - x) - 4.3) < 0.01 && Math.abs(scale.y - 0.24) < 0.01;
+      const rail = Math.abs(Math.abs(Math.abs(p.x - x) - 4.3) - 0.8) < 0.01 && scale.x <= 0.13 && scale.z <= 0.13;
+      if ((!tread && !rail) || p.y < baseY || p.y > baseY + 21 || Math.abs(p.z - z) > 3.51) continue;
+      const mesh = new THREE.Mesh(batch.geometry, batch.material);
+      mesh.matrixWorld.copy(m);
+      mesh.geometry.computeBoundingBox();
+      stairSolids.push(mesh);
+      if (tread) treads.push(mesh);
+    }
+  }
+  assert.equal(treads.length, 80);
+  assert.ok(stairSolids.length > treads.length);
+  const camera = new THREE.PerspectiveCamera(cfg.fov, 4 / 3, 0.1, 400);
+  const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics });
+  const chamber = new THREE.Box3(new THREE.Vector3(x - 5.3, baseY, z - 5.3), new THREE.Vector3(x + 5.3, baseY + 20, z + 5.3));
+  follow.indoorVolumes = [chamber];
+  follow.lowerPivotInTightSpace = true;
+  follow.targetFramingWeight = (at) => chamber.containsPoint(at) ? 1 : 0;
+  const target = new THREE.Object3D();
+  follow.target = target;
+  const cutaway = new OcclusionCutaway(root);
+  cutaway.update(0, camera, target.position, true);
+  const shaderFor = (mesh) => {
+    const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' };
+    mesh.material.onBeforeCompile(shader);
+    return shader;
+  };
+  const mirrorShader = shaderFor(opaque[0]);
+  assert.match(mirrorShader.fragmentShader, /dot\(cutF - cutP, cutHorizontal\) > 0\.0/);
+  const { cutFocus, cutUp, cutParams, cutNearRange } = mirrorShader.uniforms;
+  const ray = new THREE.Raycaster();
+  const dir = new THREE.Vector3(), point = new THREE.Vector3(), projected = new THREE.Vector3();
+  const fragment = new THREE.Vector3(), focus = new THREE.Vector3(), delta = new THREE.Vector3(), horizontal = new THREE.Vector3();
+  const body = new CharacterBody();
+  physics.addBody(body);
+  let poses = 0, closeMirrorHits = 0;
+
+  const renderPose = (pitch, yaw) => {
+    follow.pitch = pitch;
+    follow.yaw = yaw * DEG;
+    follow.snap();
+    follow.update(DT);
+    cutaway.update(0, camera, target.position, true);
+    focus.copy(cutFocus.value).z *= -1;
+    poses++;
+  };
+  const visible = (height, meshes, vertical) => {
+    point.copy(target.position).y += height;
+    projected.copy(point).project(camera);
+    if (Math.max(Math.abs(projected.x), Math.abs(projected.y), Math.abs(projected.z)) >= 1) return null;
+    dir.subVectors(point, camera.position);
+    ray.far = dir.length();
+    ray.set(camera.position, dir.normalize());
+    const [w, h, margin, feet] = cutParams.value;
+    const up = cutUp.value;
+    return !ray.intersectObjects(meshes, false).some(({ point: hit }) => {
+      fragment.copy(hit).applyMatrix4(camera.matrixWorldInverse);
+      const depth = -fragment.z;
+      if (depth < camera.near) return false;
+      const oldDepth = depth < -focus.z - Math.min(margin, -focus.z * 0.3);
+      if (vertical && !oldDepth) closeMirrorHits++;
+      const t = Math.max(depth / -focus.z, 0.01);
+      const rim = Math.hypot((fragment.x / t - focus.x) / w, (fragment.y / t - focus.y) / h);
+      delta.subVectors(focus, fragment);
+      horizontal.copy(fragment).addScaledVector(up, -fragment.dot(up));
+      return !(-focus.z > 0.3 && (oldDepth || vertical && delta.dot(horizontal) > 0) && delta.dot(up) < feet &&
+        (rim <= 0.75 || depth <= cutNearRange.value.x));
+    });
+  };
+  const settle = (at) => {
+    body.teleport(new THREE.Vector3(...at).add(new THREE.Vector3(0, 0.08, 0)));
+    for (let i = 0; i < 30; i++) physics.step(DT);
+    assert.ok(body.onGround);
+    target.position.copy(body.position);
+  };
+  settle([2.5, baseY, -91.225]);
+  const underStair = new THREE.Vector3(3.3, baseY, -91.225);
+  for (let i = 0; i < 45; i++) {
+    body.velocity.copy(dir.subVectors(underStair, body.position).setY(0).multiplyScalar(30).clampLength(0, 3));
+    physics.step(DT);
+  }
+  body.velocity.set(0, 0, 0);
+  assert.ok(body.onGround && body.position.distanceTo(underStair) < 0.01);
+  target.position.copy(body.position);
+  renderPose(-0.6, 210);
+  for (let i = 0; i < 60; i++) {
+    assert.ok(follow.currentDistance > 0.5 &&
+      nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) === 1, '东梯下停步时相机不能卡在汐的头部');
+    follow.update(DT);
+  }
+  for (let detent = 0; detent < MIRROR_STEPS; detent++) {
+    puzzles.baseMirrorStep = detent;
+    art.sync(puzzles, 0, null);
+    mirror.updateMatrixWorld(true);
+    for (const part of opaque) {
+      const vertices = part.geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        point.fromBufferAttribute(vertices, i).applyMatrix4(part.matrixWorld).sub(center);
+        assert.ok(Math.hypot(point.x, point.z) <= MIRROR_BODY_RADIUS + 1e-6 && point.y >= -1e-6 &&
+          point.y <= MIRROR_BODY_HEIGHT + 1e-6, '底层镜的实体几何须包含在角色碰撞体内');
+      }
+    }
+    for (const zOffset of [0.52, 0.14, -0.2, -0.76]) {
+      settle([2.22, baseY, center.z + zOffset]);
+      for (const pitch of [-0.42, -0.3, -0.1, 0.15]) for (let yaw = 60; yaw <= 120; yaw += 5) {
+        renderPose(pitch, yaw);
+        for (const height of [0.65, 0.9, 1.35]) {
+          assert.notEqual(visible(height, opaque, true), false, `第 ${detent} 档，${zOffset} / ${yaw} / ${pitch}：真实镜面遮住汐`);
+        }
+      }
+    }
+    settle([2.3063, baseY, -90.3619]);
+    renderPose(0.65, 15);
+    assert.ok(visible(0.9, opaque, true), '贴镜仰视时镜座不能挡住汐');
+    assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) > 0.5, '贴镜不能挤没汐');
+    settle([2.2947, baseY, -89.2038]);
+    renderPose(0.65, 45);
+    assert.ok(visible(0.65, stairSolids, false) && visible(0.9, stairSolids, false), '从东梯下仰视时踏步和扶手不能挡住汐');
+    assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) > 0.5, '东梯不能挤没汐');
+
+    for (let flight = 0; flight < 5; flight++) {
+      const side = flight % 2 === 0 ? 1 : -1;
+      for (const t of [0.15, 0.5, 0.85, 0.96]) {
+        settle([x + side * 4.3, baseY + 4 * (flight + t), z - side * (7 * t - 3.5)]);
+        for (const pitch of [-0.55, -0.25, 0, 0.25, 0.55]) for (let yaw = 0; yaw < 360; yaw += 15) {
+          renderPose(pitch, yaw);
+          const tag = `第 ${detent} 档，楼梯 ${flight + 1} / ${t} / ${yaw} / ${pitch}`;
+          assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) > 0.02 &&
+            [0.65, 0.9, 1.35, 1.52].some((height) => visible(height, stairSolids, false)), `${tag}：汐被楼梯挡住`);
+          for (const tread of treads) {
+            point.copy(camera.position).applyMatrix4(inverse.copy(tread.matrixWorld).invert());
+            assert.ok(!tread.geometry.boundingBox.containsPoint(point), `${tag}：相机穿进楼梯踏步`);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(closeMirrorHits > 0, '须覆盖原深度余量内的镜框片元');
+  cutaway.reset();
+  follow.dispose();
+  art.dispose();
+  physics.clear();
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视`;
 });
 
 let failed = 0;

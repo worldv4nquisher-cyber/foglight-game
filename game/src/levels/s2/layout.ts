@@ -86,6 +86,7 @@ export const S2 = {
     xiNote: [-5.15, 3.75, -0.68] as V3,
     xiNoteYaw: 0.3,
     deskInteract: [-4.6, 3.0, -0.25] as V3,
+    journalStand: [-4.4, 3.0, -0.8] as V3,
     stove: [-5.135, 0, 1.0] as V3,
     cups: [-2.55, 0.75, 1.6] as V3,
     bed: [-3.9, 3.6, 2.15] as V3,

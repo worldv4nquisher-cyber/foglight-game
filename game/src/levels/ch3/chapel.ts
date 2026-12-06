@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { Whitebox } from '@/levels/ch2/geometry';
+import { enableVerticalCutaway } from '@/render/occlusionCutaway';
+import { BASE_MIRROR_POS, MIRROR_BODY_HEIGHT, MIRROR_BODY_RADIUS } from './bellTower';
 import { TOWER_CENTER, type Point } from './layout';
 
 const SEA = 0x3b5965;
@@ -18,6 +20,7 @@ const IRON = 0x43494f;
 const WHITE_MARK = 0xdbe2e4;
 const GLASS = 0x9ab3bc;
 const AMBER_MARK = 0xd8a862;
+export const CLOISTER_PIERS = 'east-cloister-piers';
 
 function addPointedArch(
   w: Whitebox,
@@ -112,7 +115,7 @@ function buildRingReef(w: Whitebox, omitFlatWater: boolean): void {
   }
 }
 
-function buildS1SunkenNave(w: Whitebox, playableS1: boolean): void {
+function buildS1SunkenNave(w: Whitebox, playableS1: boolean, piers: Whitebox): void {
   const g = w.root;
 
   // South Sea Arch entrance (z = +14)
@@ -138,8 +141,8 @@ function buildS1SunkenNave(w: Whitebox, playableS1: boolean): void {
   // East cloister solid outer arcade wall & piers
   w.box(g, [12.55, 4.8, -8.5], [0.6, 5.6, 39.5], STONE_DARK, true);
   for (let z = 9; z >= -27; z -= 6) {
-    w.box(g, [12.1, 4.6, z], [0.9, 5.2, 0.9], STONE);
-    w.box(g, [7.7, 4.6, z], [0.7, 5.2, 0.7], STONE);
+    piers.box(piers.root, [12.1, 4.6, z], [0.9, 5.2, 0.9], STONE, playableS1);
+    piers.box(piers.root, [7.7, 4.6, z], [0.7, 5.2, 0.7], STONE, playableS1);
     w.beam(g, [7.7, 7.1, z], [12.1, 7.4, z], 0.32, BEAM);
   }
   // Cloister timber roof ribs (partially broken)
@@ -442,13 +445,14 @@ function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean, playableS3
   }
 
   // Interior Perimeter Stairs (each flight: 4.0m rise over 7.0m run = 29.7°, flush with ±3.5m gallery edges)
+  const stairOptions = { cameraOnlySteps: playableS3 };
   // Flight A: East wall y = 11.0 → 15.0
-  w.stairs(g, [cx + 4.3, Y0, cz + 3.5], [cx + 4.3, Y1, cz - 3.5], 1.7, WALK);
+  w.stairs(g, [cx + 4.3, Y0, cz + 3.5], [cx + 4.3, Y1, cz - 3.5], 1.7, WALK, stairOptions);
   // North Gallery at y = 15.0 (观海石廊)
   w.floor(g, [cx, Y1, cz - 4.4], 10.4, 1.8, WALK);
   w.rail(g, [cx - 3.4, Y1, cz - 3.5], [cx + 3.4, Y1, cz - 3.5], BEAM);
   // Flight B: West wall y = 15.0 → 19.0 (Bell Chamber Floor)
-  w.stairs(g, [cx - 4.3, Y1, cz - 3.5], [cx - 4.3, Y2, cz + 3.5], 1.7, WALK);
+  w.stairs(g, [cx - 4.3, Y1, cz - 3.5], [cx - 4.3, Y2, cz + 3.5], 1.7, WALK, stairOptions);
 
   // Level 2 — Open-Air Giant Bell Chamber (y = 19.0..28.0)
   w.floor(g, [cx, Y2, cz + 4.4], 10.4, 1.8, WALK);
@@ -475,7 +479,7 @@ function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean, playableS3
   }
 
   // Flight C: East wall y = 19.0 → 23.0
-  w.stairs(g, [cx + 4.3, Y2, cz + 3.5], [cx + 4.3, Y2b, cz - 3.5], 1.7, WALK);
+  w.stairs(g, [cx + 4.3, Y2, cz + 3.5], [cx + 4.3, Y2b, cz - 3.5], 1.7, WALK, stairOptions);
   // North catwalk at y = 23.0
   w.floor(g, [cx, Y2b, cz - 4.4], 10.4, 1.8, WALK);
   w.rail(g, [cx - 3.4, Y2b, cz - 3.5], [cx + 3.4, Y2b, cz - 3.5], BEAM);
@@ -483,7 +487,7 @@ function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean, playableS3
   w.rail(g, [cx + 5.2, Y2b, cz - 5.2], [cx + 5.2, Y2b, cz - 3.5], STONE);
   w.rail(g, [cx - 5.2, Y2b, cz - 5.2], [cx - 5.2, Y2b, cz - 3.5], STONE);
   // Flight D: West wall y = 23.0 → 27.0
-  w.stairs(g, [cx - 4.3, Y2b, cz - 3.5], [cx - 4.3, Y2c, cz + 3.5], 1.7, WALK);
+  w.stairs(g, [cx - 4.3, Y2b, cz - 3.5], [cx - 4.3, Y2c, cz + 3.5], 1.7, WALK, stairOptions);
   // South catwalk at y = 27.0
   w.floor(g, [cx, Y2c, cz + 4.4], 10.4, 1.8, WALK);
   w.rail(g, [cx - 3.4, Y2c, cz + 3.5], [cx + 3.4, Y2c, cz + 3.5], BEAM);
@@ -491,7 +495,7 @@ function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean, playableS3
   w.rail(g, [cx + 5.2, Y2c, cz + 3.5], [cx + 5.2, Y2c, cz + 5.2], STONE);
   w.rail(g, [cx - 5.2, Y2c, cz + 3.5], [cx - 5.2, Y2c, cz + 5.2], STONE);
   // Flight E: East wall y = 27.0 → 31.0 (exits onto top Lantern Room deck!)
-  w.stairs(g, [cx + 4.3, Y2c, cz + 3.5], [cx + 4.3, Y3, cz - 3.5], 1.7, WALK);
+  w.stairs(g, [cx + 4.3, Y2c, cz + 3.5], [cx + 4.3, Y3, cz - 3.5], 1.7, WALK, stairOptions);
 
   // Level 3 — Top Lantern Room Deck & Walkable Outer Gallery (y = 31.0)
   // 14m x 14m outer stone cornice deck, leaving stair opening on east side (x = +3.35..+5.25, z = cz-3.5..cz+3.5)
@@ -533,10 +537,30 @@ export function buildChapelIsland(
   playableS3 = false,
 ): THREE.Group {
   const w = new Whitebox(physics);
+  const piers = playableS1 ? new Whitebox(physics, undefined, CLOISTER_PIERS) : w;
   buildRingReef(w, playableS1 || playableS2 || playableS3);
-  buildS1SunkenNave(w, playableS1);
+  buildS1SunkenNave(w, playableS1, piers);
   buildS2BellTerrace(w, playableS2);
   buildS3BellTowerLighthouse(w, playableS2, playableS3);
+  if (playableS3) {
+    const [x, y, z] = BASE_MIRROR_POS;
+    const radius = MIRROR_BODY_RADIUS / Math.cos(Math.PI / 12);
+    const collider = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, MIRROR_BODY_HEIGHT, 12), new THREE.MeshBasicMaterial());
+    collider.position.set(x, y + MIRROR_BODY_HEIGHT / 2, z);
+    physics.addMesh(collider, { name: 'ch3-base-mirror', blocksCamera: false });
+    collider.geometry.dispose();
+    collider.geometry = new THREE.CylinderGeometry(0.46, 0.54, 0.72, 8);
+    collider.position.y = y + 0.36;
+    physics.addMesh(collider, { name: 'ch3-base-mirror-plinth', cameraOnly: true });
+    collider.geometry.dispose();
+    collider.material.dispose();
+  }
   w.finish();
+  if (piers !== w) {
+    piers.finish();
+    piers.root.name = CLOISTER_PIERS;
+    enableVerticalCutaway(piers.root);
+    w.root.add(piers.root);
+  }
   return w.root;
 }

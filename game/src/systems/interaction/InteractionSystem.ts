@@ -205,7 +205,13 @@ export class InteractionSystem {
       if (Math.hypot(s.x - body.position.x, s.z - body.position.z) > it.standRadius) return false;
     }
     if (Math.hypot(dx, dz) >= 1e-3 && Math.abs(angleDiff(this.o.actor.facing, Math.atan2(dx, dz))) > THREE.MathUtils.degToRad(cfg.angleDeg) + 1e-6) return false;
-    return this.hasLineOfSight(it, tmpA);
+    if (!this.hasLineOfSight(it, tmpA)) return false;
+    if (it.approach && it.standRadius !== null) {
+      const stand = this.approachStand(it).position;
+      stand.y = body.position.y;
+      return this.pathClear(body.position, stand, body);
+    }
+    return true;
   }
 
   /** 每个物理步（entities.fixedUpdate 之前） */
@@ -458,10 +464,14 @@ export class InteractionSystem {
     this.o.hud.setMarkers(this.markers());
   }
 
+  private approachStand(it: Interactable) {
+    return (this.animFor(it) ? this.animStandPoint(it) : null) ?? it.standPoint(new THREE.Vector3());
+  }
+
   private startApproach(it: Interactable, then: Then): void {
     const actor = this.o.actor;
     const body = actor.body;
-    const stand = (this.animFor(it) ? this.animStandPoint(it) : null) ?? it.standPoint(new THREE.Vector3());
+    const stand = this.approachStand(it);
     const from = body.position.clone();
     const to = new THREE.Vector3(stand.position.x, from.y, stand.position.z);
     const dist = Math.hypot(to.x - from.x, to.z - from.z);
@@ -494,7 +504,7 @@ export class InteractionSystem {
     const r = body.radius * 0.9;
     for (const h of [body.radius + 0.12, body.height - body.radius]) {
       tmpC.copy(from).setY(from.y + h);
-      if (this.o.physics.sphereCast(tmpC, tmpB, r, len) < len - 1e-3) return false;
+      if (this.o.physics.sphereCast(tmpC, tmpB, r, len, 'character') < len - 1e-3) return false;
     }
     return true;
   }
