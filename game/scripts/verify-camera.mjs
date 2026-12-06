@@ -1581,8 +1581,8 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
           assert.ok(atLimit && delta > 0 && delta <= sensitivity + 1e-7,
             `达到仰角上限后抬镜 1 px，实际转动 ${delta.toFixed(6)} rad（输入 ${sensitivity} rad）`);
         }
-        if ((!atLimit && delta <= 1e-7) ||
-          (atLimit && (delta < -1e-7 || delta > step * sensitivity + 1e-7 || (delta > 1e-7 && pitch > maxPitch + 1e-7)))) {
+        if (pitch > maxPitch + 1e-7 || (!atLimit && delta <= 1e-7) ||
+          (atLimit && (delta < -1e-7 || delta > step * sensitivity + 1e-7))) {
           if (sweepExamples.length < 5) {
             sweepExamples.push(`${target.position.toArray().map((n) => n.toFixed(2))} / ${yaw}° / ${pixels.toFixed(1)} px: ${(previous / DEG).toFixed(3)}° → ${(pitch / DEG).toFixed(3)}°`);
           }
@@ -1667,6 +1667,22 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   }
   near(pausedPitchDrift, 0, 1e-7, '上限前停手 10 秒，汐可见时不应改动俯仰');
   near(yawPitchDrift, 0, 1e-7, '停手后单像素横移及连续横移，汐可见时不应改动俯仰');
+  const partialPitch = cfg.minPitchDeg * DEG + 360 * sensitivity;
+  const raisedPitch = startPausedSweep(2.82, -90.89, partialPitch);
+  assert.ok(raisedPitch > partialPitch, '底层镜旁暂停时应复现实际仰角高于输入');
+  for (let i = 0; i < 600; i++) follow.update(DT);
+  near(aim.setFromQuaternion(camera.quaternion, 'YXZ').x, raisedPitch, 1e-7);
+  let resumedPitch = raisedPitch;
+  while (follow.pitch < maxPitch) {
+    look.y = -pxPerFrame * sensitivity;
+    follow.update(DT);
+    const pitch = aim.setFromQuaternion(camera.quaternion, 'YXZ').x;
+    assert.ok(pitch > resumedPitch && pitch <= maxPitch + 1e-7,
+      `停手后继续抬镜应单调上升且不超出上限，实际 ${(pitch / DEG).toFixed(3)}°`);
+    resumedPitch = pitch;
+  }
+  look.y = 0;
+  near(resumedPitch, maxPitch, 1e-7);
   for (let detent = 0; detent < MIRROR_STEPS; detent++) {
     puzzles.baseMirrorStep = detent;
     art.sync(puzzles, 0, null);
@@ -1719,7 +1735,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧及 ${sweepPoses} 个西向机位的 ${sweepFrames} 帧抬镜无提前停滞或反转，${converged} 个机位继续抬镜后安全到达上限；上限前停手 10 秒最大偏移 ${(pausedPitchDrift / DEG).toFixed(3)}°，横移视角最大偏移 ${(yawPitchDrift / DEG).toFixed(3)}°`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰均可见，180 帧及 ${sweepPoses} 个西向机位的 ${sweepFrames} 帧抬镜无提前停滞或反转，${converged} 个机位继续抬镜后安全到达上限；上限前停手 10 秒最大偏移 ${(pausedPitchDrift / DEG).toFixed(3)}°，横移视角最大偏移 ${(yawPitchDrift / DEG).toFixed(3)}°，暂停后继续抬镜至 ${(resumedPitch / DEG).toFixed(3)}°`;
 });
 
 let failed = 0;

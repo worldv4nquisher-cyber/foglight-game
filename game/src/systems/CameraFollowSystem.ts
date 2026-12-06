@@ -728,8 +728,8 @@ export class CameraFollowSystem {
       let pitch = previousAim;
       if (inputPitch !== 0) {
         const remainingInput = inputPitch > 0 ? maxPitch - previousPitch : previousPitch - minPitch;
-        const remainingAim = aimLimit - Math.sign(inputPitch) * previousAim;
-        pitch += inputPitch * Math.min(1, remainingAim / remainingInput);
+        const remainingAim = inputPitch > 0 ? maxPitch - previousAim : aimLimit + previousAim;
+        pitch += inputPitch * THREE.MathUtils.clamp(remainingAim / remainingInput, 0, 1);
       } else if (look.y < 0 && this.pitch === maxPitch && previousAim < maxPitch &&
         physics && this.headDistance >= cfg.nearFade[1]) {
         euler.x = maxPitch;
@@ -752,7 +752,7 @@ export class CameraFollowSystem {
           pitch += THREE.MathUtils.clamp(framedPitch - previousAim, -correctionLimit, correctionLimit);
         }
       }
-      euler.x = THREE.MathUtils.clamp(pitch, -aimLimit, aimLimit);
+      euler.x = THREE.MathUtils.clamp(pitch, -aimLimit, maxPitch);
       this.live.quaternion.setFromEuler(euler);
     } else this.holdIndoorPitch = false;
   }
