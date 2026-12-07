@@ -23,6 +23,32 @@ const UP = new THREE.Vector3();
 const PARAMS = new THREE.Vector4(HALF_W, HALF_H, DEPTH_MARGIN, CENTER_Y - FEET_CLEARANCE);
 const FEET_PARAMS = new THREE.Vector4(HALF_W, 1.3, DEPTH_MARGIN, CENTER_Y);
 
+const rayFocus = new THREE.Vector3();
+const fragment = new THREE.Vector3();
+const horizontal = new THREE.Vector3();
+const delta = new THREE.Vector3();
+const viewUp = new THREE.Vector3();
+
+export function verticalCutawayBlocksHit(eye: THREE.Vector3, viewRotation: THREE.Quaternion,
+  player: THREE.Vector3, direction: THREE.Vector3, near: number, distance: number): boolean {
+  fragment.copy(direction).applyQuaternion(viewRotation).multiplyScalar(distance);
+  const depth = -fragment.z;
+  if (depth < near) return false;
+  rayFocus.subVectors(player, eye).y += CENTER_Y;
+  rayFocus.applyQuaternion(viewRotation);
+  const focusDepth = -rayFocus.z;
+  if (focusDepth <= 0.3) return true;
+  viewUp.set(0, 1, 0).applyQuaternion(viewRotation);
+  delta.subVectors(rayFocus, fragment);
+  if (delta.dot(viewUp) >= CENTER_Y - FEET_CLEARANCE) return true;
+  horizontal.copy(fragment).addScaledVector(viewUp, -fragment.dot(viewUp));
+  if (depth >= focusDepth - Math.min(DEPTH_MARGIN, focusDepth * 0.3) && delta.dot(horizontal) <= 0) return true;
+  const t = Math.max(depth / focusDepth, 0.01);
+  // 在抖动过渡带仍把片元当作遮挡；只跳过完整挖空区。
+  return depth > NEAR_RANGE.x &&
+    Math.hypot((fragment.x / t - rayFocus.x) / HALF_W, (fragment.y / t - rayFocus.y) / HALF_H) > 0.75;
+}
+
 type Patchable = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial | THREE.MeshPhongMaterial;
 
 function patchable(m: THREE.Material): m is Patchable {

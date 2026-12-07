@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gameplay } from '@/config/gameplay';
 import type { EventBus } from '@/core/EventBus';
+import { verticalCutawayBlocksHit } from '@/render/occlusionCutaway';
 import type { InputManager } from './input/InputManager';
 import type { Collider, PhysicsSystem } from './PhysicsSystem';
 import { CameraTrack, copyPose, makePose, mixPose, smoothstep01, type CameraPose } from './camera/CameraTrack';
@@ -726,7 +727,8 @@ export class CameraFollowSystem {
     bodyRay.subVectors(target, eye).y += HEAD_FRAME_HEIGHT;
     const length = bodyRay.length();
     return length > this.camera.near &&
-      physics.raycast(eye, bodyRay.multiplyScalar(1 / length), length, undefined, this.headOccluders) === null;
+      physics.raycast(eye, bodyRay.multiplyScalar(1 / length), length, undefined, this.headOccluders,
+        (distance) => verticalCutawayBlocksHit(eye, framingQ, target, bodyRay, this.camera.near, distance)) === null;
   }
 
   private recoverFraming(physics: PhysicsSystem, target: THREE.Vector3, frameHead = false): void {

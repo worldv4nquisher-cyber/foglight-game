@@ -1698,6 +1698,19 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       gapHeadChecks++;
     }
   }
+  settle([4.05, baseY, -91.23]);
+  renderPose(0, -18.2);
+  returnFromMirror();
+  for (let i = 0; i <= 58; i++) {
+    look.x = 0.025;
+    follow.update(DT);
+  }
+  look.x = 0;
+  cutaway.update(0, camera, target.position, true);
+  focus.copy(cutFocus.value).z *= -1;
+  assert.ok(visibleThroughStairs(1.65) && follow.hasHeadSightline(physics, target.position, camera.position),
+    '东梯旁水平转镜：已挖空的踏步不能触发头部恢复');
+
   settle([2.8, baseY, -90.87]);
   renderPose(-0.3, 250);
   returnFromMirror();
