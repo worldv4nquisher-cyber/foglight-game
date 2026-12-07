@@ -1698,24 +1698,6 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       gapHeadChecks++;
     }
   }
-  let eastWallHeadChecks = 0;
-  const towerAspect = camera.aspect;
-  for (const aspect of [towerAspect, 16 / 9]) for (const x of [4.9, 5]) for (const z of [-87.55, -87.45, -87.35]) {
-    camera.aspect = aspect;
-    camera.updateProjectionMatrix();
-    settle([x, baseY, z]);
-    renderPose(0.064 * DEG, 0);
-    for (let i = 0; i < 120; i++) follow.update(DT);
-    measurePitch();
-    cutaway.update(0, camera, target.position, true);
-    focus.copy(cutFocus.value).z *= -1;
-    assert.ok(visibleThroughStairs(1.65) && visible(1.65, opaque, true) && visible(0.9, opaque, true) &&
-      nearFadeAlpha(follow.headDistance, cfg.nearFade) === 1,
-      `东墙旁汐的头部或胸口出框、被遮挡或淡出：${x},${z} / ${aspect} → ${projected.toArray()}`);
-    eastWallHeadChecks++;
-  }
-  camera.aspect = towerAspect;
-  camera.updateProjectionMatrix();
   settle([4.05, baseY, -91.23]);
   renderPose(0, -18.2);
   returnFromMirror();
@@ -1740,13 +1722,6 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       focus.copy(cutFocus.value).z *= -1;
       assert.ok(visibleThroughStairs(1.65) && follow.hasHeadSightline(physics, target.position, camera.position),
         '东梯旁水平转镜：已挖空的踏步不能触发头部恢复');
-    }
-    look.x = 0;
-    settle([5, baseY, -87.35]);
-    renderPose(0.064 * DEG, 0);
-    for (let i = 0; i < 24; i++) {
-      look.x = i < 12 ? 0.005 : -0.005;
-      turnFrame();
     }
     look.x = 0;
 
@@ -1941,7 +1916,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；${gapHeadChecks} 个底层镜与东梯之间横转后头部可见，静止扫描最多 ${maxIdleSweeps} 次/帧，连续转镜最多 ${maxTurnSweeps} 次/帧；${eastWallHeadChecks} 个东墙机位头部及胸口可见；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}），静止位移 ${maxMirrorJitter.toFixed(3)} m`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；${gapHeadChecks} 个底层镜与东梯之间横转后头部可见，静止扫描最多 ${maxIdleSweeps} 次/帧，连续转镜最多 ${maxTurnSweeps} 次/帧；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}），静止位移 ${maxMirrorJitter.toFixed(3)} m`;
 });
 
 let failed = 0;

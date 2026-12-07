@@ -748,13 +748,13 @@ export class CameraFollowSystem {
       sweeps--;
       return physics.sphereCast(origin, direction, radius, length, 'camera', colliders);
     };
-    const requiredFov = (eye: THREE.Vector3, height: number, margin = 0.8): number => {
+    const requiredFov = (eye: THREE.Vector3, height: number): number => {
       cameraSpace.copy(target).sub(eye).y += height;
       cameraSpace.applyQuaternion(framingQ);
       const depth = -cameraSpace.z;
       if (depth <= this.camera.near) return Infinity;
       const tangent = Math.max(Math.abs(cameraSpace.y), Math.abs(cameraSpace.x) / this.camera.aspect) / depth;
-      return 2 * Math.atan(tangent / margin) / DEG;
+      return 2 * Math.atan(tangent / 0.8) / DEG;
     };
     const visible = (eye: THREE.Vector3, height: number): boolean => {
       recoveryPivot.copy(target).y += height;
@@ -776,18 +776,15 @@ export class CameraFollowSystem {
     let best = Infinity;
     let bestFov = fov;
     let bestFramesChest = false;
-    const candidate = (eye: THREE.Vector3, sampleHeight: number, distance: number, offset: number,
-      tight = false) => {
+    const candidate = (eye: THREE.Vector3, sampleHeight: number, distance: number, offset: number) => {
       const headDistance = eye.distanceTo(head);
-      if (headDistance <= cfg.nearFade[0] || headDistance < (tight ? cfg.nearFade[1] : minHeadDistance)) return;
-      const margin = tight ? 0.95 : 0.8;
-      const maxFov = tight ? 125 : 110;
-      const chestFov = requiredFov(eye, 0.9, margin);
+      if (headDistance <= cfg.nearFade[0] || headDistance < minHeadDistance) return;
       const needed = frameHead
-        ? Math.max(chestFov, requiredFov(eye, HEAD_FRAME_HEIGHT, margin))
+        ? Math.max(requiredFov(eye, 0.9), requiredFov(eye, HEAD_FRAME_HEIGHT))
         : requiredFov(eye, sampleHeight);
-      if (needed > maxFov) return;
-      const nextFov = Math.max(fov, needed, Math.min(chestFov, needed + 12, maxFov));
+      if (needed > 110) return;
+      const chestFov = requiredFov(eye, 0.9);
+      const nextFov = Math.max(fov, needed, Math.min(chestFov, needed + 12, 110));
       const chestFramed = chestFov <= nextFov;
       const score = (headDistance < cfg.nearFade[1] ? 120 * (cfg.nearFade[1] - headDistance) : 0) +
         (nextFov - fov) + 15 * offset + 50 * Number(!chestFramed) +
@@ -881,8 +878,7 @@ export class CameraFollowSystem {
           }
         }
       }
-      const tryRankedFallbacks = (): void => {
-        if (!ranked.length) return;
+      if (ranked.length) {
         const blockers = physics.colliders.filter((collider) => collider.blocksCamera);
         ranked.sort((a, b) => a.test.score - b.test.score);
         for (const { distance, lateral, height, test } of ranked) {
@@ -894,21 +890,6 @@ export class CameraFollowSystem {
           if (physics.raycast(recoveryPivot, bodyRay.multiplyScalar(1 / length), length - 0.001, undefined, blockers) !== null) continue;
           if (sweep(lifted, UP, radius, skin) >= skin && visible(lifted, 0.9)) consider(lifted, test, true);
         }
-      };
-      tryRankedFallbacks();
-      if (frameHead && best === Infinity && sweeps > 0 && this.currentDistance < 0.55) {
-        ranked.length = 0;
-        for (const distance of [0.35, 0.4, 0.45, 0.5]) {
-          if (distance > range) break;
-          const centerHeight = (0.9 + HEAD_FRAME_HEIGHT) / 2 - distance * Math.tan(this.pitch);
-          for (const lateral of [0, -0.5, 0.5, -0.65, 0.65, -0.8, 0.8, -0.95, 0.95]) for (const lift of [0, -0.2, 0.2]) {
-            const height = centerHeight + lift;
-            lifted.copy(target).addScaledVector(whisker, distance).addScaledVector(right, lateral).y += height;
-            const test = candidate(lifted, 0.9, distance, Math.abs(lateral) + Math.abs(lift), true);
-            if (test) ranked.push({ distance, lateral, height, test });
-          }
-        }
-        tryRankedFallbacks();
       }
     }
     if (best < Infinity) {
