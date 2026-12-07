@@ -1701,15 +1701,54 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   settle([4.05, baseY, -91.23]);
   renderPose(0, -18.2);
   returnFromMirror();
-  for (let i = 0; i <= 58; i++) {
-    look.x = 0.025;
+  const cast = physics.sphereCast;
+  let frameSweeps = 0;
+  let maxTurnSweeps = 0;
+  physics.sphereCast = (...args) => {
+    frameSweeps++;
+    return cast.apply(physics, args);
+  };
+  const turnFrame = () => {
+    frameSweeps = 0;
     follow.update(DT);
+    maxTurnSweeps = Math.max(maxTurnSweeps, frameSweeps);
+  };
+  try {
+    for (let i = 0; i < 144; i++) {
+      look.x = 0.025;
+      turnFrame();
+      if (i !== 58) continue;
+      cutaway.update(0, camera, target.position, true);
+      focus.copy(cutFocus.value).z *= -1;
+      assert.ok(visibleThroughStairs(1.65) && follow.hasHeadSightline(physics, target.position, camera.position),
+        '东梯旁水平转镜：已挖空的踏步不能触发头部恢复');
+    }
+    look.x = 0;
+
+    settle([4.05, baseY, -91.23]);
+    renderPose(0, -18.2);
+    returnFromMirror();
+    for (let i = 0; i < 22; i++) {
+      look.y = 0.025;
+      follow.update(DT);
+    }
+    look.y = 0;
+    for (let remaining = (60 + 18.2) * DEG; remaining > 1e-8;) {
+      look.x = -Math.min(remaining, 0.025);
+      remaining += look.x;
+      turnFrame();
+    }
+    look.x = 0;
+    for (let i = 0; i < 120; i++) follow.update(DT);
+    measurePitch();
+    cutaway.update(0, camera, target.position, true);
+    focus.copy(cutFocus.value).z *= -1;
+    assert.ok(visibleThroughStairs(1.65) && visible(1.65, opaque, true),
+      `东梯旁下看横转后汐的头部出框或被遮挡：${projected.toArray()}`);
+    assert.ok(maxTurnSweeps <= 544, `东梯旁连续转镜扫描过多：${maxTurnSweeps} 次/帧`);
+  } finally {
+    physics.sphereCast = cast;
   }
-  look.x = 0;
-  cutaway.update(0, camera, target.position, true);
-  focus.copy(cutFocus.value).z *= -1;
-  assert.ok(visibleThroughStairs(1.65) && follow.hasHeadSightline(physics, target.position, camera.position),
-    '东梯旁水平转镜：已挖空的踏步不能触发头部恢复');
 
   settle([2.8, baseY, -90.87]);
   renderPose(-0.3, 250);
@@ -1797,7 +1836,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   }
   assert.equal(sweepPoses, denseCameraSweep ? 3154 : 329);
   assert.equal(sweepSamples, sweepPoses * 12);
-  const mainSweep = denseCameraSweep ? { hidden: 975, faded: 843 } : { hidden: 100, faded: 86 };
+  const mainSweep = denseCameraSweep ? { hidden: 975, faded: 843 } : { hidden: 2, faded: 1 };
   assert.ok(sweepHidden <= mainSweep.hidden && sweepFaded <= mainSweep.faded,
     `灯塔抬镜 ${sweepSamples} 帧：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}）`);
   for (const stop of [0, 12.5, 27.5]) {
@@ -1877,7 +1916,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；${gapHeadChecks} 个底层镜与东梯之间横转后头部可见，静止扫描最多 ${maxIdleSweeps} 次/帧；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}），静止位移 ${maxMirrorJitter.toFixed(3)} m`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；${gapHeadChecks} 个底层镜与东梯之间横转后头部可见，静止扫描最多 ${maxIdleSweeps} 次/帧，连续转镜最多 ${maxTurnSweeps} 次/帧；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}），静止位移 ${maxMirrorJitter.toFixed(3)} m`;
 });
 
 let failed = 0;

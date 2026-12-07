@@ -350,7 +350,8 @@ export class PhysicsSystem {
       if (!blocksHit || blocksHit(d)) {
         best = d;
       } else {
-        for (const hit of c.bvh.raycast(ray, THREE.DoubleSide, 0, (best ?? far) / c.scale)) {
+        const farLocal: number = (best ?? far) / c.scale;
+        for (const hit of c.bvh.raycast(ray, THREE.DoubleSide, 0, farLocal)) {
           const distance = hit.distance * c.scale;
           if ((best === null || distance < best) && blocksHit(distance)) best = distance;
         }
