@@ -328,11 +328,12 @@ export class PhysicsSystem {
   }
 
   /** 射线检测（kind = 'collider'），返回命中距离；没命中返回 null */
-  raycast(origin: THREE.Vector3, dir: THREE.Vector3, far: number, ignoreRoots?: readonly THREE.Object3D[]): number | null {
+  raycast(origin: THREE.Vector3, dir: THREE.Vector3, far: number, ignoreRoots?: readonly THREE.Object3D[],
+    colliders: readonly Collider[] = this.colliders): number | null {
     let best: number | null = null;
     castP.copy(origin).addScaledVector(dir, far);
     castBox.makeEmpty().expandByPoint(origin).expandByPoint(castP);
-    for (const c of this.colliders) {
+    for (const c of colliders) {
       if (!c.enabled || c.kind !== 'collider' || !c.bounds.intersectsBox(castBox)) continue;
       if (ignoreRoots) {
         let source = c.source;

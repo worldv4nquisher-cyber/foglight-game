@@ -24,6 +24,7 @@ const RECOVERY_YAWS = [0, -0.35, 0.35, -0.7, 0.7, -1.1, 1.1, -1.5, 1.5];
 const RECOVERY_TILTS = [0, -0.25, 0.25, -0.5, 0.5, -0.85, 0.85, -1.2, 1.2];
 const RECOVERY_HEIGHTS = [0.9, cfg.pivotHeight, 0.55, 1.52, 0.3, 1.7];
 const HEAD_FRAME_HEIGHT = 1.65;
+const HEAD_RECOVERY_CANDIDATES = 768;
 const FOV_WIDEN_RATE = 6;
 const FOV_WIDEN_RISE = 2;
 const framingDir = new THREE.Vector3();
@@ -185,6 +186,7 @@ export class CameraFollowSystem {
   closeFramingWeight: ((position: THREE.Vector3) => number) | null = null;
   compressedTargetFramingWeight: ((position: THREE.Vector3) => number) | null = null;
   sightlineColliders: readonly Collider[] = [];
+  headOccluders: readonly Collider[] = [];
   /** 正在用固定眼位（角色模型此时应隐藏） */
   eyeActive = false;
   private eyeSaved: { yaw: number; pitch: number } | null = null;
@@ -200,6 +202,10 @@ export class CameraFollowSystem {
   private initialized = false;
   private pivotY = 0;
   private baseEyeY = 0;
+  private readonly towerRecovery = {
+    target: new THREE.Vector3(), base: new THREE.Vector3(), eye: new THREE.Vector3(),
+    yaw: NaN, pitch: 0, boom: 0, distance: 0, baseFov: 0, aspect: 0, near: 0, headY: 0, colliders: 0, fov: 0,
+  };
   private recover: { from: number; t: number } | null = null;
   private idle = 0;
   private lastFocusEmit = { t: 0, d: 0 };
@@ -231,6 +237,7 @@ export class CameraFollowSystem {
   snap(): void {
     this.initialized = false;
     this.wallTurn = 0;
+    this.towerRecovery.yaw = NaN;
   }
 
   /** 场景退出时调用：中断演出（交还输入上下文）、恢复观察灵敏度、取消订阅 */
@@ -626,16 +633,8 @@ export class CameraFollowSystem {
     if (fixedPitch) {
       this.fovWiden = 0;
       if (this.observing) this.updateFocus();
-      else if (physics) {
-        this.recoverFraming(physics, tp);
-        if (this.lowerPivotInTightSpace && this.indoor) {
-          cameraSpace.copy(tp).sub(this.live.position).y += HEAD_FRAME_HEIGHT;
-          cameraSpace.applyQuaternion(framingQ);
-          if (cameraSpace.y > -cameraSpace.z * Math.tan(this.live.fov * DEG / 2)) {
-            this.recoverFraming(physics, tp, true);
-          }
-        }
-      }
+      else if (physics && this.lowerPivotInTightSpace && this.indoor) this.recoverTowerFraming(physics, tp);
+      else if (physics) this.recoverFraming(physics, tp);
       return;
     }
 
@@ -689,6 +688,47 @@ export class CameraFollowSystem {
     if (this.observing) this.updateFocus();
   }
 
+  private recoverTowerFraming(physics: PhysicsSystem, target: THREE.Vector3): void {
+    const cache = this.towerRecovery;
+    const reusable = !physics.colliders.some((collider) => collider.dynamic && collider.blocksCamera);
+    if (reusable && cache.yaw === this.yaw && cache.pitch === this.pitch && cache.boom === this.currentDistance &&
+      cache.distance === this.distance && cache.baseFov === this.live.fov && cache.aspect === this.camera.aspect &&
+      cache.near === this.camera.near && cache.headY === head.y && cache.colliders === physics.colliders.length &&
+      cache.target.equals(target) && cache.base.equals(this.live.position)) {
+      this.live.position.copy(cache.eye);
+      this.live.fov = cache.fov;
+      this.headDistance = cache.eye.distanceTo(head);
+      return;
+    }
+    cache.yaw = reusable ? this.yaw : NaN;
+    cache.pitch = this.pitch;
+    cache.boom = this.currentDistance;
+    cache.distance = this.distance;
+    cache.baseFov = this.live.fov;
+    cache.aspect = this.camera.aspect;
+    cache.near = this.camera.near;
+    cache.headY = head.y;
+    cache.colliders = physics.colliders.length;
+    cache.target.copy(target);
+    cache.base.copy(this.live.position);
+    this.recoverFraming(physics, target);
+    cameraSpace.copy(target).sub(this.live.position).y += HEAD_FRAME_HEIGHT;
+    cameraSpace.applyQuaternion(framingQ);
+    if (cameraSpace.y > -cameraSpace.z * Math.tan(this.live.fov * DEG / 2) ||
+      !this.hasHeadSightline(physics, target, this.live.position)) {
+      this.recoverFraming(physics, target, true);
+    }
+    cache.eye.copy(this.live.position);
+    cache.fov = this.live.fov;
+  }
+
+  private hasHeadSightline(physics: PhysicsSystem, target: THREE.Vector3, eye: THREE.Vector3): boolean {
+    bodyRay.subVectors(target, eye).y += HEAD_FRAME_HEIGHT;
+    const length = bodyRay.length();
+    return length > this.camera.near &&
+      physics.raycast(eye, bodyRay.multiplyScalar(1 / length), length, undefined, this.headOccluders) === null;
+  }
+
   private recoverFraming(physics: PhysicsSystem, target: THREE.Vector3, frameHead = false): void {
     framingQ.copy(this.live.quaternion).invert();
     const fov = this.live.fov;
@@ -724,6 +764,7 @@ export class CameraFollowSystem {
     let best = Infinity;
     let bestFov = fov;
     let bestFramesChest = false;
+    let remaining = frameHead ? HEAD_RECOVERY_CANDIDATES : Infinity;
     const consider = (eye: THREE.Vector3, sampleHeight: number, distance: number, offset: number): void => {
       const headDistance = eye.distanceTo(head);
       if (headDistance <= cfg.nearFade[0] || headDistance < minHeadDistance) return;
@@ -740,10 +781,8 @@ export class CameraFollowSystem {
       if (score >= best) return;
       const clear = clearsPiers(eye);
       if (!clear) score += 50;
-      if (frameHead) {
-        if (!visible(eye, 0.9)) return;
-        if (!visible(eye, HEAD_FRAME_HEIGHT)) score += 50;
-      }
+      if (frameHead && !visible(eye, 0.9)) return;
+      if (frameHead && !this.hasHeadSightline(physics, target, eye)) score += 50;
       if (score >= best) return;
       best = score;
       bestFov = nextFov;
@@ -751,6 +790,7 @@ export class CameraFollowSystem {
       recoveryEye.copy(eye);
     };
     for (const height of RECOVERY_HEIGHTS) {
+      if (remaining-- <= 0) break;
       if (requiredFov(this.live.position, height) <= 110 && visible(this.live.position, height)) {
         consider(this.live.position, height, this.headDistance, 0);
       }
@@ -759,7 +799,7 @@ export class CameraFollowSystem {
       wallFront.copy(target).y += height;
       for (const yaw of RECOVERY_YAWS) for (const tilt of RECOVERY_TILTS) {
         const offset = Math.abs(yaw) + Math.abs(tilt);
-        if (15 * offset >= best) continue;
+        if (15 * offset >= best || remaining-- <= 0) continue;
         euler.set(this.pitch + tilt, this.yaw + yaw, 0, 'YXZ');
         whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
         const distance = physics.sphereCast(wallFront, whisker, radius, range) - skin;
@@ -772,6 +812,7 @@ export class CameraFollowSystem {
       for (const lateral of [-0.25, 0.25, -0.5, 0.5]) {
         wallFront.copy(target).addScaledVector(right, lateral).y += height;
         for (const tilt of RECOVERY_TILTS) {
+          if (remaining-- <= 0) continue;
           euler.set(this.pitch + tilt, this.yaw, 0, 'YXZ');
           whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
           const distance = physics.sphereCast(wallFront, whisker, radius, range) - skin;
@@ -794,6 +835,7 @@ export class CameraFollowSystem {
             lifted.copy(target).addScaledVector(whisker, distance).addScaledVector(right, lateral).y += height;
             const needed = requiredFov(lifted, 0.9);
             if (needed > 110 || Math.max(0, needed - fov) + 15 * (Math.abs(lateral) + Math.abs(lift)) >= best ||
+              remaining-- <= 0 ||
               physics.sphereCast(lifted, UP, radius, skin) < skin ||
               !visible(lifted, 0.9)) continue;
             consider(lifted, 0.9, distance, Math.abs(lateral) + Math.abs(lift));

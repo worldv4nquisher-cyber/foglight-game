@@ -20,7 +20,7 @@ import { createPlayer } from '@/entities/createPlayer';
 import { buildTestCourse } from '@/world/testCourse';
 import { CharacterNearFade, nearFadeAlpha } from '@/render/nearFade';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
-import { buildChapelIsland, CLOISTER_PIERS } from '@/levels/ch3/chapel';
+import { buildChapelIsland, CLOISTER_PIERS, TOWER_BASE_STAIRS } from '@/levels/ch3/chapel';
 import { cloisterCameraWeight, STAGES as CH3_STAGES, TOWER_CENTER } from '@/levels/ch3/layout';
 import { addNaveColliders, NavePuzzles } from '@/levels/ch3/nave';
 import { BellTowerArt } from '@/levels/ch3/bellTowerArt';
@@ -1531,10 +1531,12 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   const opaque = [];
   mirror.traverse((o) => { if (o.isMesh && !o.material.transparent) opaque.push(o); });
 
-  const treads = [], stairSolids = [];
+  const treads = [], stairSolids = [], baseStairSolids = [];
   const m = new THREE.Matrix4(), inverse = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), scale = new THREE.Vector3();
   const { x, baseY, z } = TOWER_CENTER;
-  for (const batch of root.children.filter((o) => o.isInstancedMesh)) {
+  const baseStairs = root.getObjectByName(TOWER_BASE_STAIRS);
+  assert.ok(baseStairs);
+  for (const batch of [...root.children, ...baseStairs.children].filter((o) => o.isInstancedMesh)) {
     for (let i = 0; i < batch.count; i++) {
       batch.getMatrixAt(i, m);
       m.premultiply(batch.matrixWorld).decompose(p, q, scale);
@@ -1544,12 +1546,12 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       const mesh = new THREE.Mesh(batch.geometry, batch.material);
       mesh.matrixWorld.copy(m);
       mesh.geometry.computeBoundingBox();
-      stairSolids.push(mesh);
+      (batch.parent === baseStairs ? baseStairSolids : stairSolids).push(mesh);
       if (tread) treads.push(mesh);
     }
   }
   assert.equal(treads.length, 80);
-  assert.ok(stairSolids.length > treads.length);
+  assert.ok(stairSolids.length + baseStairSolids.length > treads.length);
   const camera = new THREE.PerspectiveCamera(cfg.fov, 4 / 3, 0.1, 400);
   const input = new InputManager(new EventBus());
   const look = { x: 0, y: 0 };
@@ -1559,6 +1561,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.indoorVolumes = [chamber];
   follow.lowerPivotInTightSpace = true;
   follow.targetFramingWeight = (at) => chamber.containsPoint(at) ? 1 : 0;
+  follow.headOccluders = physics.colliders.filter((collider) => collider.cameraOnly && collider.name === TOWER_BASE_STAIRS);
   const target = new THREE.Object3D();
   follow.target = target;
   const cutaway = new OcclusionCutaway(root);
@@ -1594,6 +1597,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     focus.copy(cutFocus.value).z *= -1;
     poses++;
   };
+  assert.match(shaderFor(baseStairSolids[0]).fragmentShader, /dot\(cutF - cutP, cutHorizontal\) > 0\.0/);
   const visible = (height, meshes, vertical) => {
     point.copy(target.position).y += height;
     projected.copy(point).project(camera);
@@ -1608,7 +1612,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       const depth = -fragment.z;
       if (depth < camera.near) return false;
       const oldDepth = depth < -focus.z - Math.min(margin, -focus.z * 0.3);
-      if (vertical && !oldDepth) closeMirrorHits++;
+      if (meshes === opaque && !oldDepth) closeMirrorHits++;
       const t = Math.max(depth / -focus.z, 0.01);
       const rim = Math.hypot((fragment.x / t - focus.x) / w, (fragment.y / t - focus.y) / h);
       delta.subVectors(focus, fragment);
@@ -1617,6 +1621,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
         (rim <= 0.75 || depth <= cutNearRange.value.x));
     });
   };
+  const visibleThroughStairs = (height) => visible(height, stairSolids, false) && visible(height, baseStairSolids, true);
   const settle = (at) => {
     body.teleport(new THREE.Vector3(...at).add(new THREE.Vector3(0, 0.08, 0)));
     for (let i = 0; i < 30; i++) physics.step(DT);
@@ -1648,7 +1653,10 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     for (let i = 0; i < 48; i++) follow.update(DT);
   };
   let gapHeadChecks = 0;
-  for (const [x, z] of [[3.73, -91.19], [3.5, -91.19], [3.4, -91.45]]) {
+  let maxIdleSweeps = 0;
+  const gapPoses = [[3.73, -91.19], [3.5, -91.19], [3.4, -91.45],
+    ...[3.95, 4.05, 4.15].flatMap((x) => [-91.18, -91.23, -91.28].map((z) => [x, z]))];
+  for (const [x, z] of gapPoses) {
     for (const turnPx of [-125, -57, -197, -337]) {
       settle([x, baseY, z]);
       renderPose(-0.004 * DEG, -18.2);
@@ -1663,10 +1671,30 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
       look.x = 0;
       for (let i = 0; i < 222; i++) follow.update(DT);
       measurePitch();
-      projected.copy(target.position).y += 1.65;
-      projected.project(camera);
-      assert.ok(Math.max(Math.abs(projected.x), Math.abs(projected.y), Math.abs(projected.z)) < 1,
-        `底层镜与东梯之间横转后汐的头部出框：${x},${z} / ${turnPx}px → ${projected.toArray()}`);
+      cutaway.update(0, camera, target.position, true);
+      focus.copy(cutFocus.value).z *= -1;
+      assert.ok(visibleThroughStairs(1.65) && visible(1.65, opaque, true),
+        `底层镜与东梯之间横转后汐的头部出框或被遮挡：${x},${z} / ${turnPx}px → ${projected.toArray()}`);
+      if (turnPx === -125) {
+        const sphereCast = physics.sphereCast;
+        const idleEye = camera.position.clone();
+        let frameSweeps = 0;
+        physics.sphereCast = (...args) => {
+          frameSweeps++;
+          return sphereCast.apply(physics, args);
+        };
+        try {
+          for (let i = 0; i < 120; i++) {
+            frameSweeps = 0;
+            follow.update(DT);
+            maxIdleSweeps = Math.max(maxIdleSweeps, frameSweeps);
+            assert.ok(idleEye.distanceTo(camera.position) < 1e-7 && frameSweeps <= 64,
+              `底层镜横转后静止镜头移动或重复扫描：${x},${z} / ${frameSweeps}`);
+          }
+        } finally {
+          physics.sphereCast = sphereCast;
+        }
+      }
       gapHeadChecks++;
     }
   }
@@ -1690,7 +1718,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     cutaway.update(0, camera, target.position, true);
     focus.copy(cutFocus.value).z *= -1;
     assert.equal(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade), 1, '退出底层镜后转向东梯并停步时，汐不能维持淡出');
-    assert.ok(visible(0.9, stairSolids, false), '退出底层镜后的备用机位不能被东梯遮住');
+    assert.ok(visibleThroughStairs(0.9), '退出底层镜后的备用机位不能被东梯遮住');
   }
   renderPose(-0.6, 90);
   look.y = -0.008;
@@ -1706,7 +1734,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   const measureVisibility = () => {
     cutaway.update(0, camera, target.position, true);
     focus.copy(cutFocus.value).z *= -1;
-    sweepHidden += Number(![0.55, 0.9, 1.35, 1.52].some((h) => visible(h, stairSolids, false) && visible(h, opaque, true)));
+    sweepHidden += Number(![0.55, 0.9, 1.35, 1.52].some((h) => visibleThroughStairs(h) && visible(h, opaque, true)));
     sweepFaded += Number(nearFadeAlpha(follow.headDistance, cfg.nearFade) <= 0.02);
     sweepSamples++;
   };
@@ -1809,7 +1837,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) > 0.5, '贴镜不能挤没汐');
     settle([2.2947, baseY, -89.2038]);
     renderPose(0.65, 45);
-    assert.ok(visible(0.65, stairSolids, false) && visible(0.9, stairSolids, false), '从东梯下仰视时踏步和扶手不能挡住汐');
+    assert.ok(visibleThroughStairs(0.65) && visibleThroughStairs(0.9), '从东梯下仰视时踏步和扶手不能挡住汐');
     assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) > 0.5, '东梯不能挤没汐');
 
     for (let flight = 0; flight < 5; flight++) {
@@ -1821,7 +1849,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
           const tag = `第 ${detent} 档，楼梯 ${flight + 1} / ${t} / ${yaw} / ${pitch}`;
           stairPoses++;
           assert.ok(nearFadeAlpha(follow.headDistance, gameplay.camera.nearFade) > 0.02 &&
-            [0.65, 0.9, 1.35, 1.52].some((height) => visible(height, stairSolids, false)), `${tag}：汐被楼梯挡住`);
+            [0.65, 0.9, 1.35, 1.52].some(visibleThroughStairs), `${tag}：汐被楼梯挡住`);
           for (const tread of treads) {
             point.copy(camera.position).applyMatrix4(inverse.copy(tread.matrixWorld).invert());
             assert.ok(!tread.geometry.boundingBox.containsPoint(point), `${tag}：相机穿进楼梯踏步`);
@@ -1836,7 +1864,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；${gapHeadChecks} 个底层镜与东梯之间横转后头部入框；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}），静止位移 ${maxMirrorJitter.toFixed(3)} m`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；${gapHeadChecks} 个底层镜与东梯之间横转后头部可见，静止扫描最多 ${maxIdleSweeps} 次/帧；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}），静止位移 ${maxMirrorJitter.toFixed(3)} m`;
 });
 
 let failed = 0;
