@@ -1072,7 +1072,7 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     const geometry = object.geometry;
     geometry.computeBoundingBox();
     const positions = geometry.attributes.position;
-    const batch = triangles[Number(object.material.customProgramCacheKey().endsWith('|cutaway-vertical'))];
+    const batch = triangles[Number(object.material.customProgramCacheKey().endsWith('|cutaway-vertical-feet'))];
     for (let i = 0; i < (object.isInstancedMesh ? object.count : 1); i++) {
       if (object.isInstancedMesh) object.getMatrixAt(i, m);
       else m.identity();
@@ -1086,8 +1086,9 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
   });
   const solids = triangles.map((batch) => new MeshBVH(new THREE.BufferGeometry()
     .setAttribute('position', new THREE.Float32BufferAttribute(batch, 3))));
-  const visibleBody = () => [0.9, cfg.pivotHeight, 0.55].some((height) => {
+  const visibleSample = (height, lateral = 0) => {
     sample.copy(target.position).y += height;
+    sample.x += lateral;
     fragment.copy(sample).project(camera);
     if (Math.max(Math.abs(fragment.x), Math.abs(fragment.y), Math.abs(fragment.z)) >= 1) return false;
     dir.subVectors(sample, camera.position);
@@ -1108,7 +1109,8 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
       return (depth < targetDepth - Math.min(margin, targetDepth * 0.3) || toFocus.dot(horizontal) > 0) &&
         toFocus.dot(up) < feet && (rim <= 0.75 || depth <= cutNearRange.value.x);
     }));
-  });
+  };
+  const visibleBody = () => [0.9, cfg.pivotHeight, 0.55].some((height) => visibleSample(height));
   for (const [x, z, yaw, pitch] of [[8.33, -10.65, -30, 0.3], [7.75, -13.7, -10, 0.1]]) {
     const heading = yaw * DEG;
     const travel = 24 * DT * gameplay.player.walkSpeed;
@@ -1224,6 +1226,17 @@ await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面�
     target.position.copy(body.position);
     return body.onGround && Math.abs(body.position.y - 2) <= 0.03;
   };
+  for (const [x, z, yaw, pitch] of [[8.04, -9.61, 15.1, 3.275], [7.8, -8, 0, 0], [7.8, -8, 30, 0]]) {
+    assert.ok(standAt(x, z));
+    follow.yaw = yaw * DEG;
+    follow.pitch = pitch * DEG;
+    follow.snap();
+    for (let i = 0; i < 60; i++) follow.update(DT);
+    cutaway.update(0, camera, target.position, true);
+    for (const lateral of [-0.13, 0.13]) {
+      assert.ok(visibleSample(0.12, lateral), `柱脚遮住汐的靴子：${x},${z} / ${yaw} / ${lateral}`);
+    }
+  }
   const visibleAtCamera = () => {
     cutaway.update(0, camera, target.position, true);
     return nearFadeAlpha(follow.headDistance, cfg.nearFade) > 0 && visibleBody();
@@ -1634,6 +1647,29 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
     follow.exitPuzzleView();
     for (let i = 0; i < 48; i++) follow.update(DT);
   };
+  let gapHeadChecks = 0;
+  for (const [x, z] of [[3.73, -91.19], [3.5, -91.19], [3.4, -91.45]]) {
+    for (const turnPx of [-125, -57, -197, -337]) {
+      settle([x, baseY, z]);
+      renderPose(-0.004 * DEG, -18.2);
+      returnFromMirror();
+      for (let i = 0; i < 144; i++) follow.update(DT);
+      let remaining = turnPx * gameConfig.camera.mouseSensitivity;
+      while (Math.abs(remaining) > 1e-8) {
+        look.x = THREE.MathUtils.clamp(remaining, -0.0125, 0.0125);
+        remaining -= look.x;
+        follow.update(DT);
+      }
+      look.x = 0;
+      for (let i = 0; i < 222; i++) follow.update(DT);
+      measurePitch();
+      projected.copy(target.position).y += 1.65;
+      projected.project(camera);
+      assert.ok(Math.max(Math.abs(projected.x), Math.abs(projected.y), Math.abs(projected.z)) < 1,
+        `底层镜与东梯之间横转后汐的头部出框：${x},${z} / ${turnPx}px → ${projected.toArray()}`);
+      gapHeadChecks++;
+    }
+  }
   settle([2.8, baseY, -90.87]);
   renderPose(-0.3, 250);
   returnFromMirror();
@@ -1800,7 +1836,7 @@ await test('沉钟灯塔：底层镜六档及东西楼梯，镜框与踏步不�
   follow.dispose();
   art.dispose();
   physics.clear();
-  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}），静止位移 ${maxMirrorJitter.toFixed(3)} m`;
+  return `${poses} 个机位；${closeMirrorHits} 个近身镜框片元通过遮挡透视；${gapHeadChecks} 个底层镜与东梯之间横转后头部入框；底层镜退出后两种俯仰及 ${stairPoses} 个楼梯机位可见；${sweepPoses} 个西向机位的 ${sweepFrames} 帧俯仰等于输入，${sweepSamples} 个可见性样本：遮挡或裁切 ${sweepHidden}（main ${mainSweep.hidden}），淡出 ${sweepFaded}（main ${mainSweep.faded}），静止位移 ${maxMirrorJitter.toFixed(3)} m`;
 });
 
 let failed = 0;

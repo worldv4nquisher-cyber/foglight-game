@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const PATCHED = Symbol('occlusionCutaway');
 const VERTICAL_OCCLUDERS = new WeakSet<THREE.Material>();
+const FEET_OCCLUDERS = new WeakSet<THREE.Material>();
 const SWEEP_INTERVAL = 0.5;
 /** 视窗半宽 / 半高（m，在汐的深度上）、中心离脚底的高度 */
 const HALF_W = 0.6;
@@ -20,6 +21,7 @@ const FOCUS = new THREE.Vector3();
 const UP = new THREE.Vector3();
 /** x, y = 窗口半宽 / 半高，z = 深度余量，w = 脚底到焦点的高度 − 脚底余量 */
 const PARAMS = new THREE.Vector4(HALF_W, HALF_H, DEPTH_MARGIN, CENTER_Y - FEET_CLEARANCE);
+const FEET_PARAMS = new THREE.Vector4(HALF_W, 1.3, DEPTH_MARGIN, CENTER_Y);
 
 type Patchable = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial | THREE.MeshPhongMaterial;
 
@@ -28,7 +30,7 @@ function patchable(m: THREE.Material): m is Patchable {
     && !m.transparent && !(m as unknown as Record<symbol, boolean>)[PATCHED];
 }
 
-export function enableVerticalCutaway(root: THREE.Object3D): void {
+export function enableVerticalCutaway(root: THREE.Object3D, includeFeet = false): void {
   const materials = new Map<THREE.Material, THREE.Material>();
   const local = (m: THREE.Material): THREE.Material => {
     if (!patchable(m)) return m;
@@ -36,6 +38,7 @@ export function enableVerticalCutaway(root: THREE.Object3D): void {
     if (!copy) {
       copy = m.clone();
       VERTICAL_OCCLUDERS.add(copy);
+      if (includeFeet) FEET_OCCLUDERS.add(copy);
       materials.set(m, copy);
     }
     return copy;
@@ -102,6 +105,7 @@ export class OcclusionCutaway {
   private patch(material: Patchable): void {
     (material as unknown as Record<symbol, boolean>)[PATCHED] = true;
     const vertical = VERTICAL_OCCLUDERS.has(material);
+    const includeFeet = FEET_OCCLUDERS.has(material);
     const prev = material.onBeforeCompile.bind(material);
     // 默认 customProgramCacheKey 读的是 onBeforeCompile.toString()：替换之后就成了这里的包装函数，所有材质同 key，
     // TowerCutaway 等带自己 onBeforeCompile 的材质会复用普通程序。没自定义 key 时在替换前取下原函数源码
@@ -113,7 +117,7 @@ export class OcclusionCutaway {
       prev(shader, renderer);
       shader.uniforms.cutFocus = { value: this.focus };
       shader.uniforms.cutUp = { value: this.up };
-      shader.uniforms.cutParams = { value: this.params };
+      shader.uniforms.cutParams = { value: includeFeet ? FEET_PARAMS : this.params };
       shader.uniforms.cutNearRange = { value: NEAR_RANGE };
       shader.fragmentShader = 'uniform vec3 cutFocus;\nuniform vec3 cutUp;\nuniform vec4 cutParams;\nuniform vec2 cutNearRange;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
         #include <clipping_planes_fragment>
@@ -137,7 +141,7 @@ export class OcclusionCutaway {
         }
       `);
     };
-    material.customProgramCacheKey = () => `${prevKey()}|cutaway${vertical ? '-vertical' : ''}`;
+    material.customProgramCacheKey = () => `${prevKey()}|cutaway${vertical ? '-vertical' : ''}${includeFeet ? '-feet' : ''}`;
     material.needsUpdate = true;
   }
 }

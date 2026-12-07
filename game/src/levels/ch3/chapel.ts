@@ -563,7 +563,7 @@ export function buildChapelIsland(
     foreground.finish();
     piers.root.add(foreground.root);
     piers.root.name = CLOISTER_PIERS;
-    enableVerticalCutaway(piers.root);
+    enableVerticalCutaway(piers.root, true);
     w.root.add(piers.root);
   }
   return w.root;

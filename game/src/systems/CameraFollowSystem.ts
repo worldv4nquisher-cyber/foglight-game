@@ -23,6 +23,7 @@ const WALL_TURN_FRONT_HEIGHTS = [0.5, 1.4];
 const RECOVERY_YAWS = [0, -0.35, 0.35, -0.7, 0.7, -1.1, 1.1, -1.5, 1.5];
 const RECOVERY_TILTS = [0, -0.25, 0.25, -0.5, 0.5, -0.85, 0.85, -1.2, 1.2];
 const RECOVERY_HEIGHTS = [0.9, cfg.pivotHeight, 0.55, 1.52, 0.3, 1.7];
+const HEAD_FRAME_HEIGHT = 1.65;
 const FOV_WIDEN_RATE = 6;
 const FOV_WIDEN_RISE = 2;
 const framingDir = new THREE.Vector3();
@@ -625,7 +626,16 @@ export class CameraFollowSystem {
     if (fixedPitch) {
       this.fovWiden = 0;
       if (this.observing) this.updateFocus();
-      else if (physics) this.recoverFraming(physics, tp);
+      else if (physics) {
+        this.recoverFraming(physics, tp);
+        if (this.lowerPivotInTightSpace && this.indoor) {
+          cameraSpace.copy(tp).sub(this.live.position).y += HEAD_FRAME_HEIGHT;
+          cameraSpace.applyQuaternion(framingQ);
+          if (cameraSpace.y > -cameraSpace.z * Math.tan(this.live.fov * DEG / 2)) {
+            this.recoverFraming(physics, tp, true);
+          }
+        }
+      }
       return;
     }
 
@@ -679,12 +689,13 @@ export class CameraFollowSystem {
     if (this.observing) this.updateFocus();
   }
 
-  private recoverFraming(physics: PhysicsSystem, target: THREE.Vector3): void {
+  private recoverFraming(physics: PhysicsSystem, target: THREE.Vector3, frameHead = false): void {
     framingQ.copy(this.live.quaternion).invert();
     const fov = this.live.fov;
     const radius = cfg.collisionRadius;
     const skin = cfg.shoulderSkin;
     const range = this.indoor ? Math.min(this.distance, cfg.indoorMaxDistance) : this.distance;
+    const minHeadDistance = frameHead ? Math.min(this.headDistance, cfg.nearFade[1]) : cfg.nearFade[0];
     const requiredFov = (eye: THREE.Vector3, height: number): number => {
       cameraSpace.copy(target).sub(eye).y += height;
       cameraSpace.applyQuaternion(framingQ);
@@ -707,7 +718,7 @@ export class CameraFollowSystem {
         return length > this.camera.near &&
           physics.sphereCast(recoveryPivot, bodyRay.multiplyScalar(1 / length), skin, length, 'camera', this.sightlineColliders) >= length;
       });
-    if (this.headDistance >= cfg.nearFade[1] &&
+    if (!frameHead && this.headDistance >= cfg.nearFade[1] &&
       requiredFov(this.live.position, 0.9) <= fov && visible(this.live.position, 0.9) && clearsPiers(this.live.position)) return;
 
     let best = Infinity;
@@ -715,8 +726,10 @@ export class CameraFollowSystem {
     let bestFramesChest = false;
     const consider = (eye: THREE.Vector3, sampleHeight: number, distance: number, offset: number): void => {
       const headDistance = eye.distanceTo(head);
-      if (headDistance <= cfg.nearFade[0]) return;
-      const needed = requiredFov(eye, sampleHeight);
+      if (headDistance <= cfg.nearFade[0] || headDistance < minHeadDistance) return;
+      const needed = frameHead
+        ? Math.max(requiredFov(eye, 0.9), requiredFov(eye, HEAD_FRAME_HEIGHT))
+        : requiredFov(eye, sampleHeight);
       if (needed > 110) return;
       const chestFov = requiredFov(eye, 0.9);
       const nextFov = Math.max(fov, needed, Math.min(chestFov, needed + 12, 110));
@@ -727,6 +740,10 @@ export class CameraFollowSystem {
       if (score >= best) return;
       const clear = clearsPiers(eye);
       if (!clear) score += 50;
+      if (frameHead) {
+        if (!visible(eye, 0.9)) return;
+        if (!visible(eye, HEAD_FRAME_HEIGHT)) score += 50;
+      }
       if (score >= best) return;
       best = score;
       bestFov = nextFov;
