@@ -14,7 +14,7 @@ import { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
-import { buildChapelIsland } from './chapel';
+import { buildChapelIsland, TOWER_BASE_STAIRS } from './chapel';
 import { BRIDGE_TO, STAGES, TOWER_CENTER, VIEWS, type Point } from './layout';
 import type { Ch3Travel } from './NaveScene';
 import {
@@ -134,6 +134,7 @@ export class BellTowerScene extends BaseScene {
 
     // Playable S3 geometry + dynamic counterweight/mirrors/bell/lantern art
     this.scene.add(buildChapelIsland(this.physics, false, false, true));
+    this.follow.headOccluders = this.physics.colliders.filter((collider) => collider.cameraOnly && collider.name === TOWER_BASE_STAIRS);
     this.art = new BellTowerArt(this.game.assets, this.puzzles);
     this.scene.add(this.art.root);
 

@@ -328,11 +328,12 @@ export class PhysicsSystem {
   }
 
   /** 射线检测（kind = 'collider'），返回命中距离；没命中返回 null */
-  raycast(origin: THREE.Vector3, dir: THREE.Vector3, far: number, ignoreRoots?: readonly THREE.Object3D[]): number | null {
+  raycast(origin: THREE.Vector3, dir: THREE.Vector3, far: number, ignoreRoots?: readonly THREE.Object3D[],
+    colliders: readonly Collider[] = this.colliders, blocksHit?: (distance: number) => boolean): number | null {
     let best: number | null = null;
     castP.copy(origin).addScaledVector(dir, far);
     castBox.makeEmpty().expandByPoint(origin).expandByPoint(castP);
-    for (const c of this.colliders) {
+    for (const c of colliders) {
       if (!c.enabled || c.kind !== 'collider' || !c.bounds.intersectsBox(castBox)) continue;
       if (ignoreRoots) {
         let source = c.source;
@@ -345,7 +346,16 @@ export class PhysicsSystem {
       const h = c.bvh.raycastFirst(ray, THREE.DoubleSide, 0, far / c.scale);
       if (!h) continue;
       const d = h.distance * c.scale;
-      if (best === null || d < best) best = d;
+      if (best !== null && d >= best) continue;
+      if (!blocksHit || blocksHit(d)) {
+        best = d;
+      } else {
+        const farLocal: number = (best ?? far) / c.scale;
+        for (const hit of c.bvh.raycast(ray, THREE.DoubleSide, 0, farLocal)) {
+          const distance = hit.distance * c.scale;
+          if ((best === null || distance < best) && blocksHit(distance)) best = distance;
+        }
+      }
     }
     return best;
   }

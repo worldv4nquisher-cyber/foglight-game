@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const PATCHED = Symbol('occlusionCutaway');
 const VERTICAL_OCCLUDERS = new WeakSet<THREE.Material>();
+const FEET_OCCLUDERS = new WeakSet<THREE.Material>();
 const SWEEP_INTERVAL = 0.5;
 /** 视窗半宽 / 半高（m，在汐的深度上）、中心离脚底的高度 */
 const HALF_W = 0.6;
@@ -20,6 +21,33 @@ const FOCUS = new THREE.Vector3();
 const UP = new THREE.Vector3();
 /** x, y = 窗口半宽 / 半高，z = 深度余量，w = 脚底到焦点的高度 − 脚底余量 */
 const PARAMS = new THREE.Vector4(HALF_W, HALF_H, DEPTH_MARGIN, CENTER_Y - FEET_CLEARANCE);
+const FEET_PARAMS = new THREE.Vector4(HALF_W, 1.3, DEPTH_MARGIN, CENTER_Y);
+
+const rayFocus = new THREE.Vector3();
+const fragment = new THREE.Vector3();
+const horizontal = new THREE.Vector3();
+const delta = new THREE.Vector3();
+const viewUp = new THREE.Vector3();
+
+export function verticalCutawayBlocksHit(eye: THREE.Vector3, viewRotation: THREE.Quaternion,
+  player: THREE.Vector3, direction: THREE.Vector3, near: number, distance: number): boolean {
+  fragment.copy(direction).applyQuaternion(viewRotation).multiplyScalar(distance);
+  const depth = -fragment.z;
+  if (depth < near) return false;
+  rayFocus.subVectors(player, eye).y += CENTER_Y;
+  rayFocus.applyQuaternion(viewRotation);
+  const focusDepth = -rayFocus.z;
+  if (focusDepth <= 0.3) return true;
+  viewUp.set(0, 1, 0).applyQuaternion(viewRotation);
+  delta.subVectors(rayFocus, fragment);
+  if (delta.dot(viewUp) >= CENTER_Y - FEET_CLEARANCE) return true;
+  horizontal.copy(fragment).addScaledVector(viewUp, -fragment.dot(viewUp));
+  if (depth >= focusDepth - Math.min(DEPTH_MARGIN, focusDepth * 0.3) && delta.dot(horizontal) <= 0) return true;
+  const t = Math.max(depth / focusDepth, 0.01);
+  // 在抖动过渡带仍把片元当作遮挡；只跳过完整挖空区。
+  return depth > NEAR_RANGE.x &&
+    Math.hypot((fragment.x / t - rayFocus.x) / HALF_W, (fragment.y / t - rayFocus.y) / HALF_H) > 0.75;
+}
 
 type Patchable = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial | THREE.MeshPhongMaterial;
 
@@ -28,7 +56,7 @@ function patchable(m: THREE.Material): m is Patchable {
     && !m.transparent && !(m as unknown as Record<symbol, boolean>)[PATCHED];
 }
 
-export function enableVerticalCutaway(root: THREE.Object3D): void {
+export function enableVerticalCutaway(root: THREE.Object3D, includeFeet = false): void {
   const materials = new Map<THREE.Material, THREE.Material>();
   const local = (m: THREE.Material): THREE.Material => {
     if (!patchable(m)) return m;
@@ -36,6 +64,7 @@ export function enableVerticalCutaway(root: THREE.Object3D): void {
     if (!copy) {
       copy = m.clone();
       VERTICAL_OCCLUDERS.add(copy);
+      if (includeFeet) FEET_OCCLUDERS.add(copy);
       materials.set(m, copy);
     }
     return copy;
@@ -102,6 +131,7 @@ export class OcclusionCutaway {
   private patch(material: Patchable): void {
     (material as unknown as Record<symbol, boolean>)[PATCHED] = true;
     const vertical = VERTICAL_OCCLUDERS.has(material);
+    const includeFeet = FEET_OCCLUDERS.has(material);
     const prev = material.onBeforeCompile.bind(material);
     // 默认 customProgramCacheKey 读的是 onBeforeCompile.toString()：替换之后就成了这里的包装函数，所有材质同 key，
     // TowerCutaway 等带自己 onBeforeCompile 的材质会复用普通程序。没自定义 key 时在替换前取下原函数源码
@@ -113,7 +143,7 @@ export class OcclusionCutaway {
       prev(shader, renderer);
       shader.uniforms.cutFocus = { value: this.focus };
       shader.uniforms.cutUp = { value: this.up };
-      shader.uniforms.cutParams = { value: this.params };
+      shader.uniforms.cutParams = { value: includeFeet ? FEET_PARAMS : this.params };
       shader.uniforms.cutNearRange = { value: NEAR_RANGE };
       shader.fragmentShader = 'uniform vec3 cutFocus;\nuniform vec3 cutUp;\nuniform vec4 cutParams;\nuniform vec2 cutNearRange;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
         #include <clipping_planes_fragment>
@@ -137,7 +167,7 @@ export class OcclusionCutaway {
         }
       `);
     };
-    material.customProgramCacheKey = () => `${prevKey()}|cutaway${vertical ? '-vertical' : ''}`;
+    material.customProgramCacheKey = () => `${prevKey()}|cutaway${vertical ? '-vertical' : ''}${includeFeet ? '-feet' : ''}`;
     material.needsUpdate = true;
   }
 }

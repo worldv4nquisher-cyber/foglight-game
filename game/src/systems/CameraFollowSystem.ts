@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gameplay } from '@/config/gameplay';
 import type { EventBus } from '@/core/EventBus';
+import { verticalCutawayBlocksHit } from '@/render/occlusionCutaway';
 import type { InputManager } from './input/InputManager';
 import type { Collider, PhysicsSystem } from './PhysicsSystem';
 import { CameraTrack, copyPose, makePose, mixPose, smoothstep01, type CameraPose } from './camera/CameraTrack';
@@ -23,6 +24,10 @@ const WALL_TURN_FRONT_HEIGHTS = [0.5, 1.4];
 const RECOVERY_YAWS = [0, -0.35, 0.35, -0.7, 0.7, -1.1, 1.1, -1.5, 1.5];
 const RECOVERY_TILTS = [0, -0.25, 0.25, -0.5, 0.5, -0.85, 0.85, -1.2, 1.2];
 const RECOVERY_HEIGHTS = [0.9, cfg.pivotHeight, 0.55, 1.52, 0.3, 1.7];
+const HEAD_FRAME_HEIGHT = 1.65;
+const TOWER_BOOM_SWEEPS = 112;
+const TOWER_LATERAL_SWEEPS = 48;
+const TOWER_FALLBACK_SWEEPS = 144;
 const FOV_WIDEN_RATE = 6;
 const FOV_WIDEN_RISE = 2;
 const framingDir = new THREE.Vector3();
@@ -184,6 +189,7 @@ export class CameraFollowSystem {
   closeFramingWeight: ((position: THREE.Vector3) => number) | null = null;
   compressedTargetFramingWeight: ((position: THREE.Vector3) => number) | null = null;
   sightlineColliders: readonly Collider[] = [];
+  headOccluders: readonly Collider[] = [];
   /** 正在用固定眼位（角色模型此时应隐藏） */
   eyeActive = false;
   private eyeSaved: { yaw: number; pitch: number } | null = null;
@@ -199,6 +205,10 @@ export class CameraFollowSystem {
   private initialized = false;
   private pivotY = 0;
   private baseEyeY = 0;
+  private readonly towerRecovery = {
+    target: new THREE.Vector3(), base: new THREE.Vector3(), eye: new THREE.Vector3(),
+    yaw: NaN, pitch: 0, boom: 0, distance: 0, baseFov: 0, aspect: 0, near: 0, headY: 0, colliders: 0, fov: 0,
+  };
   private recover: { from: number; t: number } | null = null;
   private idle = 0;
   private lastFocusEmit = { t: 0, d: 0 };
@@ -230,6 +240,7 @@ export class CameraFollowSystem {
   snap(): void {
     this.initialized = false;
     this.wallTurn = 0;
+    this.towerRecovery.yaw = NaN;
   }
 
   /** 场景退出时调用：中断演出（交还输入上下文）、恢复观察灵敏度、取消订阅 */
@@ -625,6 +636,7 @@ export class CameraFollowSystem {
     if (fixedPitch) {
       this.fovWiden = 0;
       if (this.observing) this.updateFocus();
+      else if (physics && this.lowerPivotInTightSpace && this.indoor) this.recoverTowerFraming(physics, tp);
       else if (physics) this.recoverFraming(physics, tp);
       return;
     }
@@ -679,12 +691,63 @@ export class CameraFollowSystem {
     if (this.observing) this.updateFocus();
   }
 
-  private recoverFraming(physics: PhysicsSystem, target: THREE.Vector3): void {
+  private recoverTowerFraming(physics: PhysicsSystem, target: THREE.Vector3): void {
+    const cache = this.towerRecovery;
+    const reusable = !physics.colliders.some((collider) => collider.dynamic && collider.blocksCamera);
+    if (reusable && cache.yaw === this.yaw && cache.pitch === this.pitch && cache.boom === this.currentDistance &&
+      cache.distance === this.distance && cache.baseFov === this.live.fov && cache.aspect === this.camera.aspect &&
+      cache.near === this.camera.near && cache.headY === head.y && cache.colliders === physics.colliders.length &&
+      cache.target.equals(target) && cache.base.equals(this.live.position)) {
+      this.live.position.copy(cache.eye);
+      this.live.fov = cache.fov;
+      this.headDistance = cache.eye.distanceTo(head);
+      return;
+    }
+    const turning = cache.yaw !== this.yaw;
+    cache.yaw = reusable ? this.yaw : NaN;
+    cache.pitch = this.pitch;
+    cache.boom = this.currentDistance;
+    cache.distance = this.distance;
+    cache.baseFov = this.live.fov;
+    cache.aspect = this.camera.aspect;
+    cache.near = this.camera.near;
+    cache.headY = head.y;
+    cache.colliders = physics.colliders.length;
+    cache.target.copy(target);
+    cache.base.copy(this.live.position);
+    this.recoverFraming(physics, target, false, turning);
+    cameraSpace.copy(target).sub(this.live.position).y += HEAD_FRAME_HEIGHT;
+    cameraSpace.applyQuaternion(framingQ);
+    if (cameraSpace.y > -cameraSpace.z * Math.tan(this.live.fov * DEG / 2) ||
+      !this.hasHeadSightline(physics, target, this.live.position)) {
+      this.recoverFraming(physics, target, true, true);
+    }
+    cache.eye.copy(this.live.position);
+    cache.fov = this.live.fov;
+  }
+
+  private hasHeadSightline(physics: PhysicsSystem, target: THREE.Vector3, eye: THREE.Vector3): boolean {
+    bodyRay.subVectors(target, eye).y += HEAD_FRAME_HEIGHT;
+    const length = bodyRay.length();
+    return length > this.camera.near &&
+      physics.raycast(eye, bodyRay.multiplyScalar(1 / length), length, undefined, this.headOccluders,
+        (distance) => verticalCutawayBlocksHit(eye, framingQ, target, bodyRay, this.camera.near, distance)) === null;
+  }
+
+  private recoverFraming(physics: PhysicsSystem, target: THREE.Vector3, frameHead = false, bounded = false): void {
     framingQ.copy(this.live.quaternion).invert();
     const fov = this.live.fov;
     const radius = cfg.collisionRadius;
     const skin = cfg.shoulderSkin;
     const range = this.indoor ? Math.min(this.distance, cfg.indoorMaxDistance) : this.distance;
+    const minHeadDistance = frameHead ? Math.min(this.headDistance, cfg.nearFade[1]) : cfg.nearFade[0];
+    let sweeps = bounded ? TOWER_BOOM_SWEEPS - TOWER_LATERAL_SWEEPS : Infinity;
+    const sweep = (origin: THREE.Vector3, direction: THREE.Vector3, radius: number, length: number,
+      colliders?: readonly Collider[]): number => {
+      if (sweeps <= 0) return 0;
+      sweeps--;
+      return physics.sphereCast(origin, direction, radius, length, 'camera', colliders);
+    };
     const requiredFov = (eye: THREE.Vector3, height: number): number => {
       cameraSpace.copy(target).sub(eye).y += height;
       cameraSpace.applyQuaternion(framingQ);
@@ -697,7 +760,7 @@ export class CameraFollowSystem {
       recoveryPivot.copy(target).y += height;
       bodyRay.subVectors(eye, recoveryPivot);
       const length = bodyRay.length();
-      return length > this.camera.near && physics.sphereCast(recoveryPivot, bodyRay.multiplyScalar(1 / length), 0, length) >= length;
+      return length > this.camera.near && sweep(recoveryPivot, bodyRay.multiplyScalar(1 / length), 0, length) >= length;
     };
     const clearsPiers = (eye: THREE.Vector3): boolean => this.sightlineColliders.length === 0 ||
       [0.9, cfg.pivotHeight].every((height) => {
@@ -705,69 +768,95 @@ export class CameraFollowSystem {
         bodyRay.subVectors(eye, recoveryPivot);
         const length = bodyRay.length();
         return length > this.camera.near &&
-          physics.sphereCast(recoveryPivot, bodyRay.multiplyScalar(1 / length), skin, length, 'camera', this.sightlineColliders) >= length;
+          sweep(recoveryPivot, bodyRay.multiplyScalar(1 / length), skin, length, this.sightlineColliders) >= length;
       });
-    if (this.headDistance >= cfg.nearFade[1] &&
+    if (!frameHead && this.headDistance >= cfg.nearFade[1] &&
       requiredFov(this.live.position, 0.9) <= fov && visible(this.live.position, 0.9) && clearsPiers(this.live.position)) return;
 
     let best = Infinity;
     let bestFov = fov;
     let bestFramesChest = false;
-    const consider = (eye: THREE.Vector3, sampleHeight: number, distance: number, offset: number): void => {
+    const candidate = (eye: THREE.Vector3, sampleHeight: number, distance: number, offset: number) => {
       const headDistance = eye.distanceTo(head);
-      if (headDistance <= cfg.nearFade[0]) return;
-      const needed = requiredFov(eye, sampleHeight);
+      if (headDistance <= cfg.nearFade[0] || headDistance < minHeadDistance) return;
+      const needed = frameHead
+        ? Math.max(requiredFov(eye, 0.9), requiredFov(eye, HEAD_FRAME_HEIGHT))
+        : requiredFov(eye, sampleHeight);
       if (needed > 110) return;
       const chestFov = requiredFov(eye, 0.9);
       const nextFov = Math.max(fov, needed, Math.min(chestFov, needed + 12, 110));
       const chestFramed = chestFov <= nextFov;
-      let score = (headDistance < cfg.nearFade[1] ? 120 * (cfg.nearFade[1] - headDistance) : 0) +
+      const score = (headDistance < cfg.nearFade[1] ? 120 * (cfg.nearFade[1] - headDistance) : 0) +
         (nextFov - fov) + 15 * offset + 50 * Number(!chestFramed) +
         4 * Math.abs(sampleHeight - 0.9) + 2 * Math.max(0, range - distance);
-      if (score >= best) return;
+      if (score < best) return { score, nextFov, chestFramed };
+    };
+    const consider = (eye: THREE.Vector3, test: ReturnType<typeof candidate>, chestClear = false): void => {
+      if (!test || test.score >= best) return;
+      let { score } = test;
       const clear = clearsPiers(eye);
       if (!clear) score += 50;
+      if (frameHead && !chestClear && !visible(eye, 0.9)) return;
+      if (frameHead && !this.hasHeadSightline(physics, target, eye)) score += 50;
       if (score >= best) return;
       best = score;
-      bestFov = nextFov;
-      bestFramesChest = chestFramed && clear;
+      bestFov = test.nextFov;
+      bestFramesChest = test.chestFramed && clear;
       recoveryEye.copy(eye);
     };
     for (const height of RECOVERY_HEIGHTS) {
       if (requiredFov(this.live.position, height) <= 110 && visible(this.live.position, height)) {
-        consider(this.live.position, height, this.headDistance, 0);
+        consider(this.live.position, candidate(this.live.position, height, this.headDistance, 0), height === 0.9);
       }
     }
-    for (const height of RECOVERY_HEIGHTS) {
+    const boomCandidate = (height: number, yaw: number, tilt: number): void => {
       wallFront.copy(target).y += height;
-      for (const yaw of RECOVERY_YAWS) for (const tilt of RECOVERY_TILTS) {
-        const offset = Math.abs(yaw) + Math.abs(tilt);
-        if (15 * offset >= best) continue;
-        euler.set(this.pitch + tilt, this.yaw + yaw, 0, 'YXZ');
-        whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
-        const distance = physics.sphereCast(wallFront, whisker, radius, range) - skin;
-        if (distance <= cfg.nearFade[0]) continue;
-        lifted.copy(wallFront).addScaledVector(whisker, distance);
-        consider(lifted, height, distance, offset);
+      const offset = Math.abs(yaw) + Math.abs(tilt);
+      if (15 * offset >= best) return;
+      euler.set(this.pitch + tilt, this.yaw + yaw, 0, 'YXZ');
+      whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
+      const distance = sweep(wallFront, whisker, radius, range) - skin;
+      if (distance <= cfg.nearFade[0]) return;
+      lifted.copy(wallFront).addScaledVector(whisker, distance);
+      consider(lifted, candidate(lifted, height, distance, offset));
+    };
+    if (bounded) {
+      towerBoom: for (const yaw of RECOVERY_YAWS) for (const tilt of RECOVERY_TILTS) for (const height of RECOVERY_HEIGHTS) {
+        if (sweeps <= 0) break towerBoom;
+        boomCandidate(height, yaw, tilt);
+      }
+      sweeps += TOWER_LATERAL_SWEEPS;
+    } else {
+      for (const height of RECOVERY_HEIGHTS) for (const yaw of RECOVERY_YAWS) for (const tilt of RECOVERY_TILTS) {
+        boomCandidate(height, yaw, tilt);
       }
     }
-    if (best > 20) for (const height of RECOVERY_HEIGHTS) {
-      for (const lateral of [-0.25, 0.25, -0.5, 0.5]) {
-        wallFront.copy(target).addScaledVector(right, lateral).y += height;
-        for (const tilt of RECOVERY_TILTS) {
-          euler.set(this.pitch + tilt, this.yaw, 0, 'YXZ');
-          whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
-          const distance = physics.sphereCast(wallFront, whisker, radius, range) - skin;
-          if (distance <= cfg.nearFade[0]) continue;
-          lifted.copy(wallFront).addScaledVector(whisker, distance);
-          if (requiredFov(lifted, height) <= 110 && visible(lifted, height)) {
-            consider(lifted, height, distance, Math.abs(lateral) + Math.abs(tilt));
-          }
-        }
+    const lateralCandidate = (height: number, lateral: number, tilt: number): void => {
+      wallFront.copy(target).addScaledVector(right, lateral).y += height;
+      euler.set(this.pitch + tilt, this.yaw, 0, 'YXZ');
+      whisker.set(0, 0, 1).applyQuaternion(whiskerQ.setFromEuler(euler));
+      const distance = sweep(wallFront, whisker, radius, range) - skin;
+      if (distance <= cfg.nearFade[0]) return;
+      lifted.copy(wallFront).addScaledVector(whisker, distance);
+      if (requiredFov(lifted, height) <= 110 && visible(lifted, height)) {
+        consider(lifted, candidate(lifted, height, distance, Math.abs(lateral) + Math.abs(tilt)), height === 0.9);
+      }
+    };
+    const laterals = [-0.25, 0.25, -0.5, 0.5];
+    if (best > 20 && bounded) {
+      lateralBoom: for (const tilt of RECOVERY_TILTS) for (const lateral of laterals) for (const height of RECOVERY_HEIGHTS) {
+        if (sweeps <= 0) break lateralBoom;
+        lateralCandidate(height, lateral, tilt);
+      }
+    } else if (best > 20) {
+      for (const height of RECOVERY_HEIGHTS) for (const lateral of laterals) for (const tilt of RECOVERY_TILTS) {
+        lateralCandidate(height, lateral, tilt);
       }
     }
     if (best > 30 || !bestFramesChest) {
+      if (bounded) sweeps += TOWER_FALLBACK_SWEEPS;
       whisker.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+      const ranked: { distance: number; lateral: number; height: number; test: NonNullable<ReturnType<typeof candidate>> }[] = [];
       for (const distance of [0.55, 0.7, 0.85, 1.05, 1.4, 1.8, 2.4, 3.2, 4]) {
         if (distance > range) break;
         const centerHeight = 0.9 - distance * Math.tan(this.pitch);
@@ -775,12 +864,31 @@ export class CameraFollowSystem {
           for (const lift of [0, -0.3, 0.3, -0.6, 0.6, -0.9, 0.9]) {
             const height = centerHeight + lift;
             lifted.copy(target).addScaledVector(whisker, distance).addScaledVector(right, lateral).y += height;
+            const offset = Math.abs(lateral) + Math.abs(lift);
+            if (bounded) {
+              const test = candidate(lifted, 0.9, distance, offset);
+              if (test) ranked.push({ distance, lateral, height, test });
+              continue;
+            }
             const needed = requiredFov(lifted, 0.9);
-            if (needed > 110 || Math.max(0, needed - fov) + 15 * (Math.abs(lateral) + Math.abs(lift)) >= best ||
-              physics.sphereCast(lifted, UP, radius, skin) < skin ||
+            if (needed > 110 || Math.max(0, needed - fov) + 15 * offset >= best ||
+              sweep(lifted, UP, radius, skin) < skin ||
               !visible(lifted, 0.9)) continue;
-            consider(lifted, 0.9, distance, Math.abs(lateral) + Math.abs(lift));
+            consider(lifted, candidate(lifted, 0.9, distance, offset), true);
           }
+        }
+      }
+      if (ranked.length) {
+        const blockers = physics.colliders.filter((collider) => collider.blocksCamera);
+        ranked.sort((a, b) => a.test.score - b.test.score);
+        for (const { distance, lateral, height, test } of ranked) {
+          if (sweeps <= 0 || test.score >= best) break;
+          lifted.copy(target).addScaledVector(whisker, distance).addScaledVector(right, lateral).y += height;
+          recoveryPivot.copy(target).y += 0.9;
+          bodyRay.subVectors(lifted, recoveryPivot);
+          const length = bodyRay.length();
+          if (physics.raycast(recoveryPivot, bodyRay.multiplyScalar(1 / length), length - 0.001, undefined, blockers) !== null) continue;
+          if (sweep(lifted, UP, radius, skin) >= skin && visible(lifted, 0.9)) consider(lifted, test, true);
         }
       }
     }

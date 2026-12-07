@@ -21,6 +21,7 @@ const WHITE_MARK = 0xdbe2e4;
 const GLASS = 0x9ab3bc;
 const AMBER_MARK = 0xd8a862;
 export const CLOISTER_PIERS = 'east-cloister-piers';
+export const TOWER_BASE_STAIRS = 'tower-base-stairs';
 
 function addPointedArch(
   w: Whitebox,
@@ -378,7 +379,7 @@ function buildS2BellTerrace(w: Whitebox, playableS2: boolean): void {
   w.beam(g, [-0.9, Y - 0.1, -77.0], [-1.1, Y - 1.0, -75.3], 0.24, TIMBER);
 }
 
-function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean, playableS3: boolean): void {
+function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean, playableS3: boolean, baseStairs: Whitebox): void {
   const g = w.root;
   const cx = TOWER_CENTER.x;
   const Y0 = TOWER_CENTER.baseY; // 11.0
@@ -448,7 +449,7 @@ function buildS3BellTowerLighthouse(w: Whitebox, playableS2: boolean, playableS3
   // Interior Perimeter Stairs (each flight: 4.0m rise over 7.0m run = 29.7°, flush with ±3.5m gallery edges)
   const stairOptions = { cameraOnlySteps: playableS3 };
   // Flight A: East wall y = 11.0 → 15.0
-  w.stairs(g, [cx + 4.3, Y0, cz + 3.5], [cx + 4.3, Y1, cz - 3.5], 1.7, WALK, stairOptions);
+  baseStairs.stairs(baseStairs.root, [cx + 4.3, Y0, cz + 3.5], [cx + 4.3, Y1, cz - 3.5], 1.7, WALK, stairOptions);
   // North Gallery at y = 15.0 (观海石廊)
   w.floor(g, [cx, Y1, cz - 4.4], 10.4, 1.8, WALK);
   w.rail(g, [cx - 3.4, Y1, cz - 3.5], [cx + 3.4, Y1, cz - 3.5], BEAM);
@@ -540,10 +541,11 @@ export function buildChapelIsland(
   const w = new Whitebox(physics);
   const piers = playableS1 ? new Whitebox(physics, undefined, CLOISTER_PIERS) : w;
   const foreground = playableS1 ? new Whitebox(physics) : w;
+  const baseStairs = playableS3 ? new Whitebox(physics, undefined, TOWER_BASE_STAIRS) : w;
   buildRingReef(w, playableS1 || playableS2 || playableS3);
   buildS1SunkenNave(w, playableS1, piers, foreground);
   buildS2BellTerrace(w, playableS2);
-  buildS3BellTowerLighthouse(w, playableS2, playableS3);
+  buildS3BellTowerLighthouse(w, playableS2, playableS3, baseStairs);
   if (playableS3) {
     const [x, y, z] = BASE_MIRROR_POS;
     const radius = MIRROR_BODY_RADIUS / Math.cos(Math.PI / 12);
@@ -558,12 +560,18 @@ export function buildChapelIsland(
     collider.material.dispose();
   }
   w.finish();
+  if (baseStairs !== w) {
+    baseStairs.finish();
+    baseStairs.root.name = TOWER_BASE_STAIRS;
+    enableVerticalCutaway(baseStairs.root);
+    w.root.add(baseStairs.root);
+  }
   if (piers !== w) {
     piers.finish();
     foreground.finish();
     piers.root.add(foreground.root);
     piers.root.name = CLOISTER_PIERS;
-    enableVerticalCutaway(piers.root);
+    enableVerticalCutaway(piers.root, true);
     w.root.add(piers.root);
   }
   return w.root;
