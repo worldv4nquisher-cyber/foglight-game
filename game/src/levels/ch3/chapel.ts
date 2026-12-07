@@ -115,7 +115,7 @@ function buildRingReef(w: Whitebox, omitFlatWater: boolean): void {
   }
 }
 
-function buildS1SunkenNave(w: Whitebox, playableS1: boolean, piers: Whitebox): void {
+function buildS1SunkenNave(w: Whitebox, playableS1: boolean, piers: Whitebox, foreground: Whitebox): void {
   const g = w.root;
 
   // South Sea Arch entrance (z = +14)
@@ -153,19 +153,19 @@ function buildS1SunkenNave(w: Whitebox, playableS1: boolean, piers: Whitebox): v
   // East cloister south, north-end & lagoon-side railings (leaving stair opening z = +2..-2.5 and north join z = -24..-28)
   w.rail(g, [7.5, 2.0, 11.0], [12.2, 2.0, 11.0], BEAM);
   w.rail(g, [9.9, 2.0, -28.2], [12.4, 2.0, -28.2], BEAM);
-  w.rail(g, [7.5, 2.0, 11.0], [7.5, 2.0, 2.2], BEAM);
+  foreground.rail(foreground.root, [7.5, 2.0, 11.0], [7.5, 2.0, 2.2], BEAM, playableS1);
   if (playableS1) {
     // Leave boarding pier opening at z = -10.8..-13.2 for Mid-Tide barge boarding
-    w.rail(g, [7.5, 2.0, -2.8], [7.5, 2.0, -10.8], BEAM);
-    w.rail(g, [7.5, 2.0, -13.2], [7.5, 2.0, -24.0], BEAM);
+    foreground.rail(foreground.root, [7.5, 2.0, -2.8], [7.5, 2.0, -10.8], BEAM, true);
+    foreground.rail(foreground.root, [7.5, 2.0, -13.2], [7.5, 2.0, -24.0], BEAM, true);
     // Timber boarding pier spur reaching from east cloister (x = 7.5) out to the barge dock (x = 1.65)
     w.floor(g, [4.6, 2.0, -12.0], 6.0, 2.4, TIMBER);
     w.box(g, [2.2, 1.0, -11.0], [0.28, 2.0, 0.28], BEAM);
     w.box(g, [2.2, 1.0, -13.0], [0.28, 2.0, 0.28], BEAM);
     w.box(g, [5.0, 1.0, -11.0], [0.28, 2.0, 0.28], BEAM);
     w.box(g, [5.0, 1.0, -13.0], [0.28, 2.0, 0.28], BEAM);
-    w.rail(g, [1.65, 2.0, -10.8], [7.5, 2.0, -10.8], BEAM);
-    w.rail(g, [1.65, 2.0, -13.2], [7.5, 2.0, -13.2], BEAM);
+    foreground.rail(foreground.root, [1.65, 2.0, -10.8], [7.5, 2.0, -10.8], BEAM, true);
+    foreground.rail(foreground.root, [1.65, 2.0, -13.2], [7.5, 2.0, -13.2], BEAM, true);
   } else {
     w.rail(g, [7.5, 2.0, -2.8], [7.5, 2.0, -24.0], BEAM);
   }
@@ -197,13 +197,14 @@ function buildS1SunkenNave(w: Whitebox, playableS1: boolean, piers: Whitebox): v
     const z = 4 - i * 6;
     for (const side of [-1, 1]) {
       const px = side * 6.8;
-      w.box(g, [px, 5.8, z], [1.35, 14.0, 1.35], STONE, true);
+      const column = side === 1 ? foreground : w;
+      column.box(column.root, [px, 5.8, z], [1.35, 14.0, 1.35], STONE, true);
       // Three white tide-level bands (low/mid/high)
       for (const ty of [0.65, 2.1, 3.8]) {
         w.box(g, [px - side * 0.7, ty, z], [0.06, 0.12, 1.2], WHITE_MARK);
       }
       // Buttress fin on outer side
-      w.box(g, [px + side * 0.9, 3.2, z], [0.9, 7.5, 0.7], STONE_DARK);
+      column.box(column.root, [px + side * 0.9, 3.2, z], [0.9, 7.5, 0.7], STONE_DARK);
     }
     addPointedArch(w, g, z, 6.8, 12.2, 17.8, archBreaks[i]!);
   }
@@ -538,8 +539,9 @@ export function buildChapelIsland(
 ): THREE.Group {
   const w = new Whitebox(physics);
   const piers = playableS1 ? new Whitebox(physics, undefined, CLOISTER_PIERS) : w;
+  const foreground = playableS1 ? new Whitebox(physics) : w;
   buildRingReef(w, playableS1 || playableS2 || playableS3);
-  buildS1SunkenNave(w, playableS1, piers);
+  buildS1SunkenNave(w, playableS1, piers, foreground);
   buildS2BellTerrace(w, playableS2);
   buildS3BellTowerLighthouse(w, playableS2, playableS3);
   if (playableS3) {
@@ -558,6 +560,8 @@ export function buildChapelIsland(
   w.finish();
   if (piers !== w) {
     piers.finish();
+    foreground.finish();
+    piers.root.add(foreground.root);
     piers.root.name = CLOISTER_PIERS;
     enableVerticalCutaway(piers.root);
     w.root.add(piers.root);
