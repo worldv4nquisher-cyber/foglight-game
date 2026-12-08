@@ -20,6 +20,8 @@ import { createPlayer } from '@/entities/createPlayer';
 import { buildTestCourse } from '@/world/testCourse';
 import { CharacterNearFade, nearFadeAlpha } from '@/render/nearFade';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
+import { buildVillage, TOWER_SHELL } from '@/levels/ch2/village';
+import { LighthouseArt } from '@/levels/ch2/lighthouseArt';
 import { buildChapelIsland, CLOISTER_PIERS, TOWER_BASE_STAIRS } from '@/levels/ch3/chapel';
 import { cloisterCameraWeight, STAGES as CH3_STAGES, TOWER_CENTER } from '@/levels/ch3/layout';
 import { addNaveColliders, NavePuzzles } from '@/levels/ch3/nave';
@@ -928,6 +930,105 @@ function cloisterYawOffset(camera, follow) {
   const delta = Math.atan2(-direction.x, -direction.z) - follow.moveYaw;
   return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) / DEG;
 }
+
+await test('礁柱灯塔：坡道入口仰视转镜，塔基不遮住汐', () => {
+  const physics = new PhysicsSystem();
+  const document = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => ({
+    fillRect() {}, strokeRect() {}, fillText() {},
+  }) }) };
+  let art;
+  try {
+    art = new LighthouseArt(physics);
+  } finally {
+    globalThis.document = document;
+  }
+  const village = buildVillage(physics, false, false, true);
+  art.cutaway.attach(village.getObjectByName(TOWER_SHELL), true);
+  const root = new THREE.Group().add(village, art.root);
+  root.updateMatrixWorld(true);
+  const camera = new THREE.PerspectiveCamera(cfg.fov, 1.52, 0.1, 500);
+  const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics });
+  follow.targetFramingWeight = (point) => LighthouseArt.inTower(point) ? 1 : 0;
+  const target = new THREE.Object3D();
+  follow.target = target;
+  const cutaway = new OcclusionCutaway(root);
+  cutaway.update(0, camera, target.position, true);
+  const meshes = [];
+  const uniforms = new Map();
+  const threshold = new THREE.Vector3(-4, 15, 33);
+  root.traverse((mesh) => {
+    if (!mesh.isMesh || !mesh.visible || mesh.material.transparent) return;
+    if (new THREE.Box3().setFromObject(mesh).distanceToPoint(threshold) > 5) return;
+    meshes.push(mesh);
+    if (!uniforms.has(mesh.material)) {
+      const shader = { uniforms: {}, fragmentShader: '#include <clipping_planes_fragment>' };
+      mesh.material.onBeforeCompile(shader);
+      uniforms.set(mesh.material, shader.uniforms);
+    }
+  });
+  const ray = new THREE.Raycaster();
+  const point = new THREE.Vector3(), projected = new THREE.Vector3(), direction = new THREE.Vector3();
+  const view = new THREE.Vector3(), normal = new THREE.Vector3();
+  const world = new THREE.Matrix4(), instance = new THREE.Matrix4(), normalMatrix = new THREE.Matrix3();
+  const visible = (width, height) => {
+    point.copy(target.position).y += height;
+    point.x += width;
+    projected.copy(point).project(camera);
+    if (Math.max(Math.abs(projected.x), Math.abs(projected.y), Math.abs(projected.z)) >= 1) return false;
+    direction.subVectors(point, camera.position);
+    ray.far = direction.length() - 0.001;
+    ray.set(camera.position, direction.normalize());
+    return !ray.intersectObjects(meshes, false).some((hit) => {
+      view.copy(hit.point).applyMatrix4(camera.matrixWorldInverse);
+      const depth = -view.z;
+      if (depth < camera.near) return false;
+      const u = uniforms.get(hit.object.material);
+      if (hit.point.y <= target.position.y + 0.3) return true;
+      const focus = u.towerFocus?.value;
+      if (focus?.z > 0.15) {
+        world.copy(hit.object.matrixWorld);
+        if (hit.instanceId !== undefined) {
+          hit.object.getMatrixAt(hit.instanceId, instance);
+          world.multiply(instance);
+        }
+        normal.copy(hit.face.normal).applyNormalMatrix(normalMatrix.getNormalMatrix(world));
+        const edge = Math.abs(normal.y) > 0.7 ? focus.z - Math.min(0.45, focus.z * 0.3) : focus.z + 0.04;
+        const t = Math.max(depth / focus.z, 0.01);
+        const window = u.towerWindow.value;
+        if (depth < edge && Math.hypot((view.x / t - focus.x) / window.x, (view.y / t - focus.y) / window.y) <= 0.8) return false;
+      }
+      const cut = u.cutFocus?.value;
+      if (cut?.z > 0.3 && depth < cut.z - Math.min(u.cutParams.value.z, cut.z * 0.3)) {
+        const t = Math.max(depth / cut.z, 0.01);
+        const { x, y } = u.cutParams.value;
+        if (depth <= u.cutNearRange.value.x || Math.hypot((view.x / t - cut.x) / x, (view.y / t - cut.y) / y) <= 0.75) return false;
+      }
+      return true;
+    });
+  };
+  let minimum = 15;
+  target.position.set(-3.5524, 14.218529, 32.6501);
+  follow.pitch = 27.502 * DEG;
+  for (const offset of [0, -18, -12, -6, 6, 12, 18]) {
+    follow.yaw = (-104.2 + offset) * DEG;
+    follow.snap();
+    for (let frame = 0; frame < 120; frame++) follow.update(DT);
+    art.cutaway.update(camera, target.position, true);
+    cutaway.update(0, camera, target.position, true);
+    const rows = [0.14, 0.46, 0.95, 1.45, 1.65].map((height) => [-0.15, 0, 0.15]
+      .filter((width) => visible(width, height)).length);
+    const silhouette = rows.reduce((sum, count) => sum + count, 0);
+    minimum = Math.min(minimum, silhouette);
+    assert.ok(silhouette >= 8 && rows[2] > 0 && rows[4] > 0,
+      `坡道入口汐被塔基遮挡：${follow.yaw / DEG}° → ${rows}`);
+    near(new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').x, follow.pitch, 1e-8);
+  }
+  cutaway.reset();
+  follow.dispose();
+  physics.clear();
+  return `7 个入口机位；轮廓可见采样最少 ${minimum}/15`;
+});
 
 await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面不会遮住汐', () => {
   const physics = new PhysicsSystem();
