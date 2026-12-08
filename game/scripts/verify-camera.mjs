@@ -20,7 +20,7 @@ import { createPlayer } from '@/entities/createPlayer';
 import { buildTestCourse } from '@/world/testCourse';
 import { CharacterNearFade, nearFadeAlpha } from '@/render/nearFade';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
-import { buildVillage, TOWER_SHELL } from '@/levels/ch2/village';
+import { buildVillage, lighthouseBoomFloor, TOWER_SHELL } from '@/levels/ch2/village';
 import { LighthouseArt } from '@/levels/ch2/lighthouseArt';
 import { buildChapelIsland, CLOISTER_PIERS, TOWER_BASE_STAIRS } from '@/levels/ch3/chapel';
 import { cloisterCameraWeight, STAGES as CH3_STAGES, TOWER_CENTER } from '@/levels/ch3/layout';
@@ -931,7 +931,7 @@ function cloisterYawOffset(camera, follow) {
   return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) / DEG;
 }
 
-await test('礁柱灯塔：坡道入口仰视转镜，塔基不遮住汐', () => {
+await test('礁柱灯塔：坡道入口仰视转镜与直走，塔基不遮住汐、镜头不跳', () => {
   const physics = new PhysicsSystem();
   const document = globalThis.document;
   globalThis.document = { createElement: () => ({ getContext: () => ({
@@ -948,7 +948,9 @@ await test('礁柱灯塔：坡道入口仰视转镜，塔基不遮住汐', () =>
   const root = new THREE.Group().add(village, art.root);
   root.updateMatrixWorld(true);
   const camera = new THREE.PerspectiveCamera(cfg.fov, 1.52, 0.1, 500);
-  const follow = new CameraFollowSystem(camera, new InputManager(new EventBus()), { physics });
+  const input = new InputManager(new EventBus());
+  const follow = new CameraFollowSystem(camera, input, { physics });
+  follow.boomFloor = lighthouseBoomFloor;
   follow.targetFramingWeight = (point) => LighthouseArt.inTower(point) ? 1 : 0;
   const target = new THREE.Object3D();
   follow.target = target;
@@ -1007,27 +1009,85 @@ await test('礁柱灯塔：坡道入口仰视转镜，塔基不遮住汐', () =>
       return true;
     });
   };
-  let minimum = 15;
-  target.position.set(-3.5524, 14.218529, 32.6501);
-  follow.pitch = 27.502 * DEG;
-  for (const offset of [0, -18, -12, -6, 6, 12, 18]) {
-    follow.yaw = (-104.2 + offset) * DEG;
-    follow.snap();
-    for (let frame = 0; frame < 120; frame++) follow.update(DT);
+  let minimum = 15, grid = 0;
+  const checkView = (label, minimumVisible = 7) => {
     art.cutaway.update(camera, target.position, true);
-    cutaway.update(0, camera, target.position, true);
+    cutaway.update(DT, camera, target.position, true);
     const rows = [0.14, 0.46, 0.95, 1.45, 1.65].map((height) => [-0.15, 0, 0.15]
       .filter((width) => visible(width, height)).length);
     const silhouette = rows.reduce((sum, count) => sum + count, 0);
     minimum = Math.min(minimum, silhouette);
-    assert.ok(silhouette >= 8 && rows[2] > 0 && rows[4] > 0,
-      `坡道入口汐被塔基遮挡：${follow.yaw / DEG}° → ${rows}`);
+    assert.ok(silhouette >= minimumVisible && rows[2] > 0 && rows[4] > 0,
+      `坡道入口汐被塔基遮挡：${label} → ${rows}`);
+    assert.ok(camera.position.y >= 14.3 - 1e-6, `坡道入口镜头低于塔基：${label} → ${camera.position.y}`);
     near(new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').x, follow.pitch, 1e-8);
+  };
+  const settle = (yaw, pitch) => {
+    follow.yaw = yaw * DEG;
+    follow.pitch = pitch * DEG;
+    follow.snap();
+    for (let frame = 0; frame < 120; frame++) follow.update(DT);
+  };
+  for (const x of [-4.8, -4.4, -4, -3.6, -3.2]) {
+    for (const z of [31.7, 32, 32.3, 32.6]) {
+      target.position.set(x, 14, z);
+      for (const yaw of [-130, -120, -110, -104.2, -95, -85]) {
+        for (const pitch of [27.5, 30, 35]) {
+          settle(yaw, pitch);
+          checkView(`${x}, ${z} / ${yaw}°, ${pitch}°`);
+          grid++;
+        }
+      }
+    }
+  }
+  target.position.set(-3.5524, 14.218529, 32.6501);
+  for (const offset of [0, -18, -12, -6, 6, 12, 18]) {
+    settle(-104.2 + offset, 27.502);
+    checkView(`PR #39 机位 ${offset}°`, 8);
+    grid++;
+  }
+
+  const body = new CharacterBody();
+  physics.addBody(body);
+  let maxDelta = 0, walkFrames = 0;
+  for (const [x, z, yaw, pitch, end, frames] of [
+    [-4.75, 31.5, -120, 30, -3.95, 55],
+    [-4.75, 31.5, -120, 35, -3.95, 55],
+    [-4.75, 31.5, -110, 30, -3.95, 55],
+    [-4.45, 31.349, -104.216, 27.502, -3.85, 35],
+    [-2.85, 31.72, -104.216, 27.502, -2.32, 35],
+  ]) {
+    const start = new THREE.Vector3(x, 14, z);
+    body.teleport(start);
+    for (let frame = 0; frame < 60; frame++) physics.step(DT);
+    target.position.copy(body.position);
+    settle(yaw, pitch);
+    checkView(`起步 ${yaw}°, ${pitch}°`);
+    input.setRaw('kbm', 'KeyW', true);
+    const last = camera.position.clone();
+    for (let frame = 0; frame < frames; frame++) {
+      input.beginFrame();
+      body.velocity.set(-1.6 * Math.sin(follow.moveYaw), body.velocity.y, -1.6 * Math.cos(follow.moveYaw));
+      physics.step(DT);
+      target.position.copy(body.position);
+      follow.update(DT);
+      input.endFrame();
+      const label = `直走 ${yaw}°, ${pitch}° / 帧 ${frame}`;
+      checkView(label);
+      const delta = camera.position.distanceTo(last);
+      assert.ok(delta <= 0.15, `坡道入口镜头跳动：${label} → ${delta.toFixed(3)} m`);
+      maxDelta = Math.max(maxDelta, delta);
+      last.copy(camera.position);
+      near(follow.yaw, yaw * DEG, 1e-8);
+      walkFrames++;
+    }
+    input.setRaw('kbm', 'KeyW', false);
+    assert.ok(body.position.x >= end, `直走未越过塔基碰撞边缘：${body.position.toArray()}`);
   }
   cutaway.reset();
   follow.dispose();
   physics.clear();
-  return `7 个入口机位；轮廓可见采样最少 ${minimum}/15`;
+  return `${grid} 个入口机位，${walkFrames} 帧直走；轮廓可见采样最少 ${minimum}/15，单帧最大位移 ${maxDelta.toFixed(3)} m`;
 });
 
 await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面不会遮住汐', () => {
