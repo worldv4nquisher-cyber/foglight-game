@@ -339,6 +339,12 @@ function lighthouse(w: Whitebox, playable: boolean, station: boolean): void {
   if (!playable) {
     w.shape(g, stack, ROCK, [tx, 6.1, tz], [1.1, 1, 1]);
     w.shape(g, new THREE.CylinderGeometry(4.25, 5.2, 4.6, 7), STONE, [tx, 11.5, tz]);
+    if (station) {
+      // 镜头留在塔基上方，避免从脚下仰视时被不挖空的基座、墙根整面盖住。
+      const footing = new THREE.BoxGeometry();
+      w.shape(g, footing, ROCK, [tx - 3.25, baseY + 0.05, tz - 2.2], [3.5, 0.5, 4], 'camera', undefined, false);
+      footing.dispose();
+    }
   }
   w.floor(g, [tx, baseY, 34.4], 7.1, 11.2, STONE);
   const point = (r: number, theta: number, y: number): Point => [tx + r * Math.cos(theta), y, tz + r * Math.sin(theta)];
