@@ -22,6 +22,7 @@ import { CharacterNearFade, nearFadeAlpha } from '@/render/nearFade';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
 import { buildVillage, lighthouseBoomFloor, TOWER_SHELL } from '@/levels/ch2/village';
 import { LighthouseArt } from '@/levels/ch2/lighthouseArt';
+import { CableCar } from '@/levels/ch2/lighthousePuzzles';
 import { buildChapelIsland, CLOISTER_PIERS, TOWER_BASE_STAIRS } from '@/levels/ch3/chapel';
 import { cloisterCameraWeight, STAGES as CH3_STAGES, TOWER_CENTER } from '@/levels/ch3/layout';
 import { addNaveColliders, NavePuzzles } from '@/levels/ch3/nave';
@@ -1084,10 +1085,40 @@ await test('礁柱灯塔：坡道入口仰视转镜与直走，塔基不遮住�
     input.setRaw('kbm', 'KeyW', false);
     assert.ok(body.position.x >= end, `直走未越过塔基碰撞边缘：${body.position.toArray()}`);
   }
+
+  const cable = new CableCar();
+  cable.released = true;
+  assert.ok(cable.board('cliff'));
+  cable.step(7);
+  assert.equal(cable.side, 'stack');
+  assert.equal(cable.moving, false);
+  target.position.fromArray(cable.landing);
+  settle(173.105, 25);
+  const cappedBoom = follow.currentDistance;
+  assert.ok(cappedBoom < cfg.minDistance, '缆车出口的眼位限制应短于滚轮最小距离');
+  const scroll = (delta) => {
+    input.addWheel(delta);
+    for (let frame = 0; frame < 120; frame++) {
+      input.beginFrame();
+      follow.update(DT);
+      input.endFrame();
+    }
+  };
+  scroll(-300);
+  near(follow.distance, cfg.minDistance, 1e-8);
+  near(follow.currentDistance, cappedBoom, 1e-8);
+  scroll(400);
+  const requested = cfg.minDistance + 4 * cfg.zoomStep;
+  near(follow.distance, requested, 1e-8);
+  near(follow.currentDistance, cappedBoom, 1e-8);
+  follow.pitch = 0;
+  for (let frame = 0; frame < 120; frame++) follow.update(DT);
+  near(follow.currentDistance, requested, 1e-8);
+
   cutaway.reset();
   follow.dispose();
   physics.clear();
-  return `${grid} 个入口机位，${walkFrames} 帧直走；轮廓可见采样最少 ${minimum}/15，单帧最大位移 ${maxDelta.toFixed(3)} m`;
+  return `${grid} 个入口机位，${walkFrames} 帧直走；轮廓可见采样最少 ${minimum}/15，单帧最大位移 ${maxDelta.toFixed(3)} m；缆车出口仰视限制 ${cappedBoom.toFixed(3)} m，解除后恢复到滚轮设定 ${requested.toFixed(3)} m`;
 });
 
 await test('沉廊泊口：走过东闸、贴内柱停步转镜，真实柱面不会遮住汐', () => {
