@@ -7,6 +7,17 @@ import { dressVessel, SHIP_STATIONS, shipOpening } from './harbourVessel';
 const TIMBER = 0x776758, BEAM = 0x514841, WALK = 0xa99a84, STEEL = 0x6a5150;
 const STONE = 0x68757c, ROCK = 0x56636d, WATER = 0x456d78, WHITE = 0xd9e0de, MARK = 0xe5c083;
 export const TOWER_SHELL = 'ch2-tower-shell';
+const TOWER_BASE_Y = 14;
+
+export function lighthouseBoomFloor(target: THREE.Vector3, eyeHeight: number): number {
+  const { smoothstep, lerp } = THREE.MathUtils;
+  const edge = Math.max(Math.abs(target.x + 4) - 3.2, 29 - target.z, target.z - 35);
+  const influence = (1 - smoothstep(edge, 0, 2)) * smoothstep(target.y, 12, TOWER_BASE_Y)
+    * (1 - smoothstep(target.y, TOWER_BASE_Y + 1, TOWER_BASE_Y + 3));
+  const rampClearance = lerp(0.29, 0.47, smoothstep(target.y, TOWER_BASE_Y + 0.25, TOWER_BASE_Y + 1.4));
+  const floor = Math.max(TOWER_BASE_Y + 0.3, target.y + rampClearance);
+  return lerp(eyeHeight, Math.max(eyeHeight, floor), influence);
+}
 
 function surface(vertices: number[]): THREE.BufferGeometry {
   const geom = new THREE.BufferGeometry();
@@ -334,17 +345,11 @@ function heights(w: Whitebox, playable: boolean, mirrorAlley: boolean): void {
 }
 
 function lighthouse(w: Whitebox, playable: boolean, station: boolean): void {
-  const g = w.root, tx = -4, tz = 35, baseY = 14;
+  const g = w.root, tx = -4, tz = 35, baseY = TOWER_BASE_Y;
   const stack = new THREE.CylinderGeometry(4.8, 7.8, 15.7, 8);
   if (!playable) {
     w.shape(g, stack, ROCK, [tx, 6.1, tz], [1.1, 1, 1]);
     w.shape(g, new THREE.CylinderGeometry(4.25, 5.2, 4.6, 7), STONE, [tx, 11.5, tz]);
-    if (station) {
-      // 镜头留在塔基上方，避免从脚下仰视时被不挖空的基座、墙根整面盖住。
-      const footing = new THREE.BoxGeometry();
-      w.shape(g, footing, ROCK, [tx - 3.25, baseY + 0.05, tz - 2.2], [3.5, 0.5, 4], 'camera', undefined, false);
-      footing.dispose();
-    }
   }
   w.floor(g, [tx, baseY, 34.4], 7.1, 11.2, STONE);
   const point = (r: number, theta: number, y: number): Point => [tx + r * Math.cos(theta), y, tz + r * Math.sin(theta)];
