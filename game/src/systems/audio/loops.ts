@@ -37,7 +37,7 @@ export class BeamHum {
       if (!this.on) {
         this.on = true;
         this.starts++;
-        this.events.emit('sfx:loop', { id: BEAM_HUM_ID });
+        this.events.emit('sfx:loop', { id: BEAM_HUM_ID, volume: 0.42 });
         if (this.connectSfx) this.events.emit('sfx:play', { id: this.connectSfx });
       }
       return;
@@ -71,7 +71,7 @@ export class PushLoop {
       events.on('interact:pushMoved', ({ id }) => {
         const loop = PUSH_LOOPS[id];
         if (!loop) return;
-        if (!this.active.has(id)) this.events.emit('sfx:loop', { id: loop, fadeIn: 0.15 });
+        if (!this.active.has(id)) this.events.emit('sfx:loop', { id: loop, fadeIn: 0.15, volume: 0.63 });
         this.active.set(id, 0);
       }),
       events.on('interact:pushEnd', ({ id }) => this.stop(id)),

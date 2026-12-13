@@ -13,6 +13,7 @@ import { existsSync, statSync } from 'node:fs';
 import { IgniterHum } from '@/levels/s3/igniterHum';
 import { Footsteps, surfaceOf, STEP_M, SCENE_SURFACES } from '@/systems/audio/footsteps';
 import { AMBIENCE, Ambience, AMBIENCE_XFADE_SEC } from '@/levels/ambience';
+import { playFoley } from '@/systems/audio/foley';
 import { bindUiSfx, uiClickSfx } from '@/ui/uiSfx';
 import { bindPuzzleSfx, DIAL_GROUPS, MIRROR_FINE_MIN_SEC } from '@/systems/audio/puzzleSfx';
 import { BeamHum, PushLoop, BEAM_HUM_ID, LENS_ROTATE_ID, LENS_ROTATE_DELAY_SEC } from '@/systems/audio/loops';
@@ -155,6 +156,77 @@ test('startLoop：buffer 循环、默认淡入 loopFadeInSec、按名字可查',
   assert.deepEqual(lastRamp(g.gain), ['ramp', 1, 2 + cfg.loopFadeInSec]);
   assert.ok(a.isLooping('hum'));
   assert.deepEqual(a.loopNames, ['hum']);
+});
+
+test('混音：随位置平滑推拉而非重起；演出压低环境，机关启停独立；切场淡出', () => {
+  const ctx = new FakeContext();
+  const audio = new AudioSystem(ctx);
+  const scene = Ambience.forScene({ audio, assets: { getAudio: key => ({ key, duration: 8 }) } }, 'ch3-s1');
+  const ctxAt = (z, water) => ({ pos: { x: 0, y: 2, z }, indoor: false, water });
+  scene.update(0.1, ctxAt(5, 0));
+  const wave = ctx.sources.find(s => s.buffer.key === 'amb-waves-near');
+  const gain = s => lastRamp(s.out[0].gain)[1];
+  const outside = gain(wave);
+  ctx.advance(1);
+  scene.update(0.1, ctxAt(-14, 0));
+  assert.ok(gain(wave) < outside);
+  assert.equal(lastRamp(wave.out[0].gain)[2], 1.32);
+  assert.equal(ctx.sources.filter(s => s.buffer.key === wave.buffer.key).length, 1);
+  const water = ctx.sources.find(s => s.buffer.key === 'amb-water-in-tower');
+  const low = gain(water);
+  scene.update(0.1, ctxAt(-14, 1.82));
+  const high = gain(water);
+  assert.ok(high > low);
+  scene.update(0.1, { ...ctxAt(-14, 1.82), cinematic: true }, { [BEAM_HUM_ID]: 0.36 });
+  assert.ok(gain(water) < high);
+  assert.equal(gain(ctx.sources.at(-1)), 0.36);
+  scene.update(0.1, ctxAt(-14, 1.82));
+  assert.equal(audio.isLooping(BEAM_HUM_ID), false);
+  assert.equal(gain(water), high);
+  scene.stop();
+  assert.deepEqual(audio.loopNames, []);
+  assert.ok(ctx.sources.every(s => s.stopped !== null));
+});
+
+test('三钟：不同音高可同时衰减，同一口复敲淡出旧尾音，切场不残留', () => {
+  const ctx = new FakeContext();
+  ctx.createStereoPanner = () => Object.assign(new FakeNode(ctx, 'pan'), { pan: new FakeParam(0) });
+  const audio = new AudioSystem(ctx);
+  const scene = Ambience.forScene({ audio, assets: { getAudio: () => ({ duration: 10 }) } }, 'ch3-s2');
+  const ring = (rate, pan) => scene.play('sfx-tide-bell-ring', 0.6, rate, pan);
+  ring(1.25, 0.5);
+  ring(1, -0.5);
+  ring(0.67, 0);
+  assert.deepEqual(ctx.sources.map(s => s.playbackRate.value), [1.25, 1, 0.67]);
+  assert.equal(ctx.sources[0].out[0].out[0].pan.value, 0.5);
+  assert.ok(ctx.sources.every(s => s.stopped === null));
+  ring(1.25, 0.3);
+  assert.equal(ctx.sources[0].stopped, 0.12);
+  ctx.advance(0.2);
+  audio.stopSceneTails();
+  assert.ok(ctx.sources.slice(1).every(s => s.stopped !== null));
+  ctx.advance(1);
+  assert.ok(ctx.sources.every(s => s.disconnected));
+});
+
+test('拟音：四种材质非静音、不削波，水花为独立双声道，同素材复用', () => {
+  const ctx = new FakeContext();
+  ctx.createBuffer = (channels, n) => {
+    const data = Array.from({ length: channels }, () => new Float32Array(n));
+    return { data, getChannelData: i => data[i] };
+  };
+  const audio = new AudioSystem(ctx);
+  for (const kind of ['brass', 'timber', 'cable', 'oar']) {
+    playFoley(audio, kind, 0.5);
+    const buffer = ctx.sources.at(-1).buffer;
+    for (const samples of buffer.data) {
+      const peak = samples.reduce((p, v) => Math.max(p, Math.abs(v)), 0);
+      assert.ok(peak > 0.1 && peak < 1, kind);
+    }
+    if (kind === 'oar') assert.notDeepEqual(buffer.data[0], buffer.data[1]);
+    playFoley(audio, kind, 0.5);
+    assert.equal(ctx.sources.at(-1).buffer, buffer);
+  }
 });
 
 test('淡入 / 淡出时长可配；fadeIn 0 立即满音量', () => {
@@ -600,7 +672,7 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   const keys = new Set(manifest.filter((e) => e.type === 'audio').map((e) => e.key));
   const ids = new Set();
   for (const spec of Object.values(AMBIENCE)) {
-    for (const c of [{ indoor: false, pos: { x: 0, y: 0, z: 0 } }, { indoor: true, pos: { x: 0.95, y: 3.05, z: 1 } }, { indoor: true, pos: { x: 0, y: -100, z: 0 } }]) for (const id of spec.loops(c)) ids.add(id);
+    for (const c of [{ indoor: false, pos: { x: 0, y: 0, z: 0 } }, { indoor: true, pos: { x: 0.95, y: 3.05, z: 1 } }, { indoor: true, pos: { x: 0, y: -100, z: 0 } }]) for (const id of Object.keys(spec.mix(c))) ids.add(id);
     for (const o of spec.oneShots) ids.add(o.id);
   }
   for (const id of ids) assert.ok(keys.has(id) || SFX_ALIASES[id]?.every((k) => keys.has(k)), id);

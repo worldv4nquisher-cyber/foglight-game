@@ -29,7 +29,11 @@ export function bindUiSfx(root: HTMLElement, events: EventBus, audio: AudioSyste
   const bank = new SfxBank(getBuffer);
   const play = (id: string): void => {
     const r = bank.resolve(id);
-    if (r) audio.playBuffer(r.buffer, r.volume);
+    if (r) {
+      const page = id.startsWith('sfx-paper-');
+      const rate = 1 + (Math.random() - 0.5) * (page ? 0.12 : 0.04);
+      audio.playBuffer(r.buffer, page ? 0.64 * r.volume : r.volume, rate, page ? 0.06 : 0);
+    }
   };
   const onClick = (e: Event): void => {
     const b = (e.target as Element | null)?.closest?.('button');

@@ -194,6 +194,8 @@ export class S3Ending {
   private onCue(id: string): void {
     const h = this.h;
     if (id === 'lens') {
+      h.game.events.emit('sfx:level', { id: 'sfx-lens-rotate-loop', volume: 0.16 });
+      h.game.events.emit('sfx:play', { id: 'sfx-beam-connect', volume: 0.36, rate: 0.82, optional: true });
       // 0:04 透镜转（032 声音已在 1.5 s 起）→ 切塔外远景：镜头交给演出节点，时间 = 演出时钟
       h.game.ui.hud.hide();
       void h.cameraFollow.playCutscene(
@@ -204,9 +206,11 @@ export class S3Ending {
     } else if (id === 'gaze') {
       this.placeXi('gaze');
     } else if (id === 'sit_write') {
+      h.game.events.emit('sfx:play', { id: 'sfx-paper-open', volume: 0.42, pan: 0.15 });
       this.endFather();
       this.placeXi('sit');
     } else if (id === 'journal') {
+      h.game.events.emit('sfx:play', { id: 'sfx-paper-flip', volume: 0.42, pan: 0.15 });
       // text-ch1 §5：同时写进日志第 6 页
       h.game.narrative.unlockOutroEntry();
     }

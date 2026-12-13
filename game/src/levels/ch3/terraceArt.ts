@@ -25,6 +25,8 @@ const PROP_KEYS = [
 
 const AUDIO_KEYS = [
   'amb-waves-near',
+  'amb-water-in-tower',
+  'sfx-dial-click',
   'amb-wind-soft',
   'amb-foghorn-far-a',
   'sfx-tide-fall',

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { manifest } from '@/assets/manifest';
 import { t } from '@/content/text';
+import { CH2_ENDING_T } from '@/content/cutscenes/ch2Ending';
 import type { Game } from '@/core/Game';
+import { Ambience } from '@/levels/ambience';
+import { playFoley } from '@/systems/audio/foley';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
@@ -18,10 +21,10 @@ import { buildVillage, lighthouseBoomFloor, TOWER_SHELL } from './village';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
 
 const stage = STAGES.s3;
-const ambient = [['amb-wind-soft', 0.31], ['amb-waves-near', 0.2]] as const;
 const click = 'sfx-mirror-click', lever = 'sfx-ignite-lever', ignite = 'sfx-ignite';
 const assets = manifest.filter(({ key }) => key.startsWith('char-xi') || key.startsWith('tex-xi')
-  || key === click || key === lever || key === ignite || ambient.some(([id]) => id === key));
+  || key === click || key === lever || key === ignite || key === 'sfx-dial-click' || key === 'sfx-lens-rotate-loop'
+  || key === 'amb-wind-soft' || key === 'amb-waves-crash' || key === 'amb-wind-tower');
 const CAMERAS = {
   cable: [[-21.06, 41.2, -1.62], [-21.13, 40.03, -5.67]],
   prism: [[-4, 34.1, 32.74], [-4, 33.38, 35.52]],
@@ -36,6 +39,7 @@ export class LighthouseScene extends BaseScene {
   private readonly entities = new EntityManager(this.scene);
   private readonly follow: CameraFollowSystem;
   private readonly shot;
+  private soundscape?: Ambience;
   private readonly art: LighthouseArt;
   private readonly puzzleCamera = new THREE.PerspectiveCamera();
   private readonly carPosition = v(CABLE_FROM);
@@ -95,13 +99,11 @@ export class LighthouseScene extends BaseScene {
     this.game.ui.hud.setLocation(t(stage.titleKey));
     if (!this.shot) {
       switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
-      for (const [id, volume] of ambient) {
-        const buffer = this.game.assets.getAudio(id);
-        if (buffer) this.game.audio.startLoop(id, { buffer, volume });
-      }
+      this.soundscape = Ambience.forScene(this.game, 'ch2-s3');
     }
     this.ending = new Ch2Ending({
       game: this.game,
+      soundscape: this.soundscape,
       scene: this.scene,
       cameraFollow: this.follow,
       alive: () => this.alive,
@@ -120,8 +122,7 @@ export class LighthouseScene extends BaseScene {
   }
 
   private sound(id: string, volume: number): void {
-    const buffer = this.game.assets.getAudio(id);
-    if (buffer) this.game.audio.playBuffer(buffer, volume);
+    this.soundscape?.play(id, volume);
   }
 
   private hint(): void {
@@ -177,6 +178,7 @@ export class LighthouseScene extends BaseScene {
           ui.hud.toast(t('ch2.s3.toast.brake_released'));
           return;
         }
+        playFoley(this.game.audio, 'cable', 0.41, 0.73);
         ui.hud.toast(t('ch2.s3.toast.brake_locked'));
       }
       const gauge = this.cable.load === BALANCED_LOAD ? t('ch2.s3.gauge.balanced') : this.cable.load < BALANCED_LOAD ? t('ch2.s3.gauge.light') : t('ch2.s3.gauge.heavy');
@@ -197,7 +199,7 @@ export class LighthouseScene extends BaseScene {
       }));
       ui.hud.setPuzzleBar(this.prism.lit ? t('ch2.s3.prism.bar_lit') : t('ch2.s3.prism.bar'));
     }
-    if (direction) this.sound(click, 0.65);
+    if (direction || reset) this.soundscape?.play(station === 'cable' ? 'sfx-dial-click' : click, 0.65, reset ? 0.76 : 1);
     if (input.consumePressed('hint')) this.hint();
   }
 
@@ -239,6 +241,7 @@ export class LighthouseScene extends BaseScene {
       this.game.ui.hud.setPrompt(t('ch2.s3.prompt.riding'));
       return;
     }
+    playFoley(this.game.audio, 'cable', 0.51);
     this.recall = this.cable.landing;
     this.rig.controller.pin(v(this.recall));
     this.rig.controller.unpin();
@@ -248,6 +251,9 @@ export class LighthouseScene extends BaseScene {
 
   override fixedUpdate(dt: number): void {
     if (!this.ready || this.shot || this.leaving) return;
+    this.soundscape?.update(dt, { indoor: false, pos: this.rig.body.position, cinematic: this.ending.active }, {
+      'sfx-lens-rotate-loop': this.cable.moving ? 0.57 : this.ending.active && this.ending.t < CH2_ENDING_T.towerOut ? 0.31 : 0,
+    });
     if (!this.ending.active) {
       if (this.cable.moving) this.ride(dt);
       else if (!this.rig.controller.busy) {
@@ -296,7 +302,7 @@ export class LighthouseScene extends BaseScene {
     this.alive = false;
     this.ending?.dispose();
     this.end();
-    if (!this.shot) for (const [id] of ambient) this.game.audio.stopLoop(id);
+    this.soundscape?.stop(0.35);
     this.game.ui.hud.setPrompt(null);
     this.game.ui.hud.hide();
     if (!this.leaving && !this.ending?.endedBy) this.game.ui.fade.set(0);

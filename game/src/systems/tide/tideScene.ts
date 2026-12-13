@@ -4,6 +4,7 @@ import type { Game } from '@/core/Game';
 import type { PlayerRig } from '@/entities/createPlayer';
 import type { AudioSystem } from '@/systems/AudioSystem';
 import { SfxBank } from '@/systems/audio/sfxBank';
+import { playFoley } from '@/systems/audio/foley';
 import type { TideController } from './TideController';
 
 /**
@@ -51,10 +52,25 @@ const FALLBACK: Record<string, { freq: number; duration: number; type: Oscillato
 export function bindSfxFallback(events: EventBus, audio: AudioSystem, getBuffer?: (id: string) => AudioBuffer | undefined): () => void {
   const bank = new SfxBank(getBuffer ?? (() => undefined));
   const offs = [
-    events.on('sfx:play', ({ id, optional }) => {
+    events.on('sfx:play', ({ id, optional, volume = 1, rate = 1, pan = 0 }) => {
       const r = bank.resolve(id);
       if (r) {
-        audio.playBuffer(r.buffer, r.volume);
+        const key = r.key;
+        if (key.startsWith('sfx-step-')) {
+          audio.playBuffer(r.buffer, r.volume);
+          return;
+        }
+        const click = key.startsWith('sfx-mirror-click') || key === 'sfx-dial-click';
+        const vary = click || key.startsWith('sfx-lantern-') || key.startsWith('amb-');
+        const speed = vary ? rate * (0.97 + Math.random() * 0.06) : rate;
+        // 变潮可反复切换，同一口钟可反复试敲；只交叉淡化同一声源的长尾，三钟可合鸣。
+        const tail = key === 'sfx-tide-bell-ring' ? `bell-${rate}`
+          : key === 'sfx-tide-rise' || key === 'sfx-tide-fall' ? 'tide'
+          : r.buffer.duration > 1 ? id : undefined;
+        const gain = volume * Math.min(0.81, r.volume * (key.startsWith('amb-') ? 0.61 : 0.74));
+        audio.playBuffer(r.buffer, gain, speed, pan, tail);
+        if (key === 'sfx-dial-click' || key === 'sfx-mirror-click') playFoley(audio, 'brass', gain * 0.29, speed, pan);
+        if (key === 'sfx-raft-lock' || key === 'sfx-lantern-place') playFoley(audio, 'timber', gain * 0.32, speed, pan);
         return;
       }
       const fb = FALLBACK[id];
@@ -72,6 +88,7 @@ export function bindSfxFallback(events: EventBus, audio: AudioSystem, getBuffer?
         volume: (volume ?? 1) * (r?.volume ?? 1),
       });
     }),
+    events.on('sfx:level', ({ id, volume }) => audio.setLoopVolume(id, volume)),
     events.on('sfx:loopStop', ({ id, fadeOut }) => {
       audio.stopLoop(id, fadeOut !== undefined ? { fadeOut } : {});
     }),

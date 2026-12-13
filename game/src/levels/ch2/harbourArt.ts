@@ -20,7 +20,10 @@ const KIT = 'prop-harbour-kit-ch2-s1';
 const WOOD = 'ch2-s1-quay-wood';
 const ROCK = 'ch2-s1-cliff-rock';
 const PROPS = ['prop-boat-rowboat', 'prop-crate-a', 'prop-barrel-a', 'prop-rope-coil-a', 'prop-net-pile-a', 'prop-buoy-a'];
-const CUES = ['sfx-gate-open', 'sfx-valve-turn', 'sfx-raft-float', 'sfx-raft-lock', 'amb-waves-near', 'amb-rain-light', 'amb-wind-soft'];
+const CUES = [
+  'sfx-gate-open', 'sfx-valve-turn', 'sfx-raft-float', 'sfx-raft-lock', 'sfx-lens-rotate-loop',
+  'amb-waves-near', 'amb-rain-light', 'amb-wind-soft', 'amb-pier-creak-a', 'amb-pier-creak-b', 'amb-pier-creak-c',
+];
 export const HARBOUR_ASSETS: AssetEntry[] = [
   ...manifest.filter((e) => PROPS.includes(e.key) || CUES.includes(e.key) || SHORE_ROCKS.some((key) => key === e.key)
     || e.key.startsWith('char-xi') || e.key.startsWith('tex-xi')
