@@ -17,7 +17,7 @@ import {
   ch2RelayProgressAt,
 } from '@/content/cutscenes/ch2Ending';
 import { disposeObject3D } from '@/core/dispose';
-import { v } from './geometry';
+import { fadeBeam, v } from './geometry';
 import { MirrorRelay, RECEIVER, RELAY } from './mirrorRelay';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -349,13 +349,44 @@ export class Ch2Ending {
     // 远处归岸岛灯塔（第一章点亮的那座）
     const distantGroup = new THREE.Group();
     distantGroup.position.copy(DISTANT_TOWER);
-    const silMat = new THREE.MeshBasicMaterial({ color: 0x263238 });
-    const rock = new THREE.Mesh(new THREE.CylinderGeometry(7, 11, 8, 10), silMat);
-    rock.position.y = 3;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 2.0, 16, 12), silMat);
+    const silMat = new THREE.MeshStandardMaterial({ color: 0x334953 });
+    const reef = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), silMat, 25);
+    const part = new THREE.Object3D();
+    for (let i = 0; i < reef.count; i++) {
+      const a = i * 2.4, r = 4.6 * Math.sqrt(i);
+      part.position.set(r * Math.cos(a), -0.7, r * Math.sin(a) * 0.5);
+      part.scale.set(5 + 3 * Math.cos(a), 1.8 + 6.3 * (1 - i / reef.count) ** 3 + 1.2 * Math.sin(i * 0.78), 4 + 2 * Math.sin(a));
+      part.rotation.set(0.16 * Math.sin(a), a, 0.31 * Math.cos(a));
+      part.updateMatrix();
+      reef.setMatrixAt(i, part.matrix);
+    }
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 2.0, 16, 24),
+      new THREE.MeshStandardMaterial({ color: 0xe2dfc7, emissive: 0x524d43 }));
     shaft.position.y = 14;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.7, 2.1, 12), silMat);
-    cap.position.y = 24.1;
+    // Scale the home beacon's daymarks from its plinth and gallery to the distant model.
+    const wallY = (y: number) => 6 + (y - 0.95) * 15.2 / (21.4 - 0.95);
+    const radius = (y: number) => 2.035 - 0.7 * (y - 6) / 16;
+    const red = new THREE.MeshStandardMaterial({ color: 0x863e34, emissive: 0x632117 });
+    for (const [lo, hi, material] of [[5.24, 5.58, silMat], [15.12, 16.7, red], [18.17, 19.18, red]] as const) {
+      const a = wallY(lo), b = wallY(hi);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(radius(b), radius(a), b - a, 24, 1, true), material);
+      band.position.y = (a + b) / 2;
+      distantGroup.add(band);
+    }
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.1, 12), silMat);
+    cap.position.y = 24.79;
+    const gallery = new THREE.Mesh(new THREE.CylinderGeometry(2.26, 1.78, 0.72, 12), silMat);
+    gallery.position.y = 21.55;
+    const pillars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.17, 1.96, 0.17), silMat, 8);
+    for (let i = 0; i < pillars.count; i++) {
+      const a = i * Math.PI / 4;
+      pillars.setMatrixAt(i, part.matrix.makeTranslation(Math.cos(a) * 1.54, 22.82, Math.sin(a) * 1.54));
+    }
+    const cottage = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.4, 4.8), shaft.material);
+    cottage.position.set(5.3, 6.6, -1);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.55, 2.1, 4), silMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.set(5.3, 9.25, -1);
     const distantBeacon = new THREE.Mesh(
       new THREE.SphereGeometry(0.95, 14, 10),
       new THREE.MeshBasicMaterial({ color: 0xffc675, transparent: true, opacity: 0, fog: false }),
@@ -370,18 +401,19 @@ export class Ch2Ending {
     const distantBeam = new THREE.Group();
     distantBeam.position.y = 22.6;
     distantBeam.visible = false;
-    const coneGeo = new THREE.ConeGeometry(4.5, 42, 16, 1, true);
+    const coneGeo = new THREE.ConeGeometry(4.5, 42, 16, 8, true);
+    fadeBeam(coneGeo, (v) => v ** 2);
     coneGeo.translate(0, -21, 0);
     coneGeo.rotateZ(Math.PI / 2);
     const coneMat = new THREE.MeshBasicMaterial({
-      color: 0xffbe6b, transparent: true, opacity: 0.16, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      color: 0xffbe6b, vertexColors: true, transparent: true, opacity: 0.14, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
     const b1 = new THREE.Mesh(coneGeo, coneMat);
     const b2 = new THREE.Mesh(coneGeo, coneMat);
     b2.rotation.y = Math.PI;
     distantBeam.add(b1, b2);
 
-    distantGroup.add(rock, shaft, cap, distantBeacon, distantHalo, distantBeam);
+    distantGroup.add(reef, cottage, roof, shaft, gallery, pillars, cap, distantBeacon, distantHalo, distantBeam);
     this.propsRoot.add(distantGroup);
 
     return {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { v, type Whitebox } from './geometry';
 import type { Point } from './layout';
+import { marketCanvas } from './canvas';
 
 export const SHIP_STATIONS = [[-29, 3.1, -0.1], [-23, 6.2, 0], [-15, 7.0, 0], [0, 7.2, 0], [14, 6.55, 0.15], [24, 3.8, 0.9], [31, 0.35, 2.5]] as const;
 export type Station = readonly [number, number, number];
@@ -81,12 +82,92 @@ function hullMesh(): THREE.Mesh {
   return mesh;
 }
 
+const IRON = 0x364749, COPPER = 0x416764, RED = 0xa74932, FLAX = 0xe2c899;
+
+function market(w: Whitebox, ship: THREE.Group): void {
+  const tents = [marketCanvas(RED), marketCanvas(0x317b75)];
+  const light = new THREE.CylinderGeometry(0.14, 0.1, 0.28, 6);
+  const fish = new THREE.OctahedronGeometry();
+  const wood = [0x806453, 0x8d7059, 0x977959, 0x705647];
+  for (let i = 0; i < 32; i++) {
+    const x = (i - 15.5) * 0.4;
+    for (const [base, end] of [[-21.5, 5.5], [-15.5, 15.5]] as const) {
+      if (end > 10 && Math.abs(x) > 5.7) continue;
+      let start: number = base;
+      for (let j = 0; start < end; j++) {
+        const stop = Math.min(end, start + (j ? 6 : 2 + i % 5));
+        w.box(ship, [x, (end > 10 ? -4.7 : 0) + 0.004, (start + stop) / 2],
+          [0.389, 0.022, stop - start - 0.018], wood[(i * 7 + j * 3 + Math.floor(i / 3)) % 4]!);
+        start = stop;
+      }
+    }
+  }
+  for (let i = 1; i < 6; i++) {
+    const z = -19 + i * 3.2;
+    w.shape(ship, tents[i % 2]!, 0xffffff, [0.8, 2.54, z], [6.1, 1, 3.14]);
+    for (const x of [-2, 3.6]) {
+      w.box(ship, [x, 1.26, z], [0.12, 2.52, 0.12], IRON);
+      w.box(ship, [x, 2.43, z], [0.14, 0.12, 3.2], COPPER);
+      w.box(ship, [x, 0.15, z], [0.21, 0.3, 0.21], RED);
+      w.beam(ship, [x, 2.47, z], [0.8, 3.11, z], 0.085, IRON);
+      for (const s of [-1, 1]) w.beam(ship, [x, 1.81, z], [x, 2.43, z + s * 0.7], 0.08, IRON);
+    }
+    w.box(ship, [0.8, 3.12, z], [0.1, 0.12, 3.2], IRON);
+    for (const side of [-1, 1]) {
+      w.box(ship, [-3.9 + side * 0.56, 0.43, z], [0.09, 0.88, 1.1], IRON);
+      w.beam(ship, [-4.46, 0.06, z + side * 0.53], [-3.34, 0.78, z + side * 0.53], 0.09, FLAX);
+    }
+  }
+  // Empty brine trays and the last salted herring below deck.
+  for (const z of [-14, -9, -4, 1, 6, 11]) {
+    if (z <= 1) w.box(ship, [0, -0.49, z], [12.6, 0.28, 0.22], IRON);
+    for (const side of [-1, 1]) {
+      if (side === 1 && z > 0) continue;
+      w.beam(ship, [side * 5.68, -4.7, z], [side * 6.25, -0.43, z], 0.21, IRON);
+      w.beam(ship, [side * 6.1, -1.73, z], [side * 4.94, -0.43, z], 0.16, COPPER);
+    }
+    for (const x of [-3.9, 1.25]) {
+      for (let j = 0; j < 5; j++) w.box(ship, [x, -4.51, z + (j - 2) * 0.205], [1.8, 0.085, 0.193], wood[j % wood.length]!);
+      for (const s of [-1, 1]) {
+        w.box(ship, [x, -3.98, z + s * 0.53], [1.97, 0.15, 0.09], IRON);
+        w.beam(ship, [x + 0.84 * s, -4.59, z + 0.5 * s], [x - 0.84 * s, -3.99, z + 0.5 * s], 0.085, wood[2]!);
+        w.box(ship, [x + 0.84 * s, -4.18, z], [0.09, 0.14, 1.1], COPPER);
+        w.box(ship, [x + s * 1.05, -3.7, z], [0.09, 0.24, 1.32], COPPER);
+        w.box(ship, [x, -3.7, z + s * 0.59], [2.04, 0.26, 0.09], 0x98785b);
+        w.box(ship, [x, -3.62, z + s * 0.59], [0.52, 0.17, 0.11], FLAX);
+      }
+      for (let j = -1; j <= 1; j++) {
+        const cx = x + j * 0.62;
+        w.box(ship, [cx, -3.62, z], [0.52, 0.26, 0.86], 0x496767);
+        for (const s of [-1, 1]) w.box(ship, [cx + s * 0.244, -3.49, z], [0.04, 0.07, 0.86], FLAX);
+        if (Math.sin(z + cx) > 0.2) continue;
+        w.shape(ship, fish, 0xb1c7bc, [cx, -3.416, z], [0.13, 0.076, 0.3]);
+        w.shape(ship, fish, COPPER, [cx, -3.39, z - 0.28], [0.11, 0.04, 0.09]);
+        w.shape(ship, fish, IRON, [cx, -3.367, z + 0.15], [0.021, 0.013, 0.021]);
+      }
+      if (z > 1) continue;
+      w.box(ship, [x, -1, z], [0.034, 0.86, 0.034], IRON);
+      w.shape(ship, light, 0xe8ae62, [x, -1.51, z]);
+      w.shape(ship, light, COPPER, [x, -1.34, z], [1, 0.32, 1]);
+      w.shape(ship, light, COPPER, [x, -1.66, z], [0.85, 0.22, 0.85]);
+      for (const dx of [-0.1, 0.1]) w.box(ship, [x + dx, -1.5, z], [0.021, 0.32, 0.023], COPPER);
+    }
+  }
+}
+
 export function dressVessel(w: Whitebox, ship: THREE.Group): void {
   ship.add(hullMesh());
+  market(w, ship);
   const steel = 0x514f49, stripe = 0xb3ad92, wood = 0x776758, oxide = 0x825143, window = 0x394f59;
   const rivet = new THREE.OctahedronGeometry(1), rim = new THREE.TorusGeometry(1, 0.14, 5, 13);
   const cylinder = new THREE.CylinderGeometry(1, 1.1, 1, 18);
   for (const side of [-1, 1]) {
+    for (const h of [0.04, 0.35, 0.62]) {
+      for (let z = -28; z < 31; z++) {
+        if (shipOpening(side, SHIP_STATIONS.findIndex(([s]) => s > z) - 1, h < 0.17 ? 0 : 1)) continue;
+        w.beam(ship, hullPoint(side, z, h), hullPoint(side, z + 1, h), h < 0.17 ? 0.15 : 0.07, steel);
+      }
+    }
     for (let z = -27; z < 30; z += 1.45) {
       const span = SHIP_STATIONS.findIndex(([s]) => s > z) - 1;
       const end = Math.min(z + 1.43, SHIP_STATIONS[span + 1]![0]);
@@ -150,12 +231,33 @@ export function dressVessel(w: Whitebox, ship: THREE.Group): void {
     for (const d of [-1, 1]) {
       for (const dx of [-1.38, 0, 1.38]) w.box(ship, [x + dx, y + 2.24, z + d * 1.75], [1.15, 0.85, 0.09], window);
       for (const dz of [-0.84, 0.84]) w.box(ship, [x + d * 2.1, y + 2.24, z + dz], [0.09, 0.85, 1.37], window);
+      for (const dy of [0.23, 1.48, 1.77, 2.72]) {
+        w.box(ship, [x, y + dy, z + d * 1.8], [4.47, 0.094, 0.15], dy === 1.48 ? RED : stripe);
+        w.box(ship, [x + d * 2.19, y + dy, z], [0.12, 0.094, 3.59], dy === 1.48 ? RED : stripe);
+      }
+      for (const dz of [-1.54, 0, 1.54]) w.box(ship, [x + d * 2.14, y + 2.2, z + dz], [0.13, 1.05, 0.095], stripe);
     }
     w.beam(ship, [x, y + 3.2, z], [x, y + 5.6, z - 0.17], 0.09, steel);
   }
-  w.shape(ship, cylinder, oxide, [-2.65, 3.82, 9.2], [0.89, 5.6, 0.9]);
+  w.shape(ship, cylinder, oxide, [-2.65, 3.28, 9.2], [0.89, 6.56, 0.9]);
+  for (const y of [0.23, 3.2, 5.7]) w.shape(ship, cylinder, stripe, [-2.65, y, 9.2], [1, 0.18, 1]);
   w.shape(ship, cylinder, steel, [-2.65, 6.63, 9.2], [0.97, 0.82, 0.98]);
   w.shape(ship, cylinder, 0x333a3c, [-2.65, 7.06, 9.2], [0.71, 0.12, 0.73]);
-  w.beam(ship, [0, 3.5, 23.1], [0, 7.1, 23.1], 0.16, steel);
+  w.beam(ship, [0, 0.9, 23.1], [0, 7.1, 23.1], 0.16, steel);
   w.beam(ship, [-1.26, 6.18, 23.1], [1.26, 6.18, 23.1], 0.12, steel);
+  for (const side of [-1, 1]) {
+    w.beam(ship, [side * 1.2, 6.18, 23.1], [side * 3.45, 1.28, 22], 0.055, steel);
+    w.beam(ship, [0, 16.3, -0.5], [side * 5.4, 0.2, -12], 0.07, steel);
+    for (const z of [-21, -11, 1, 13, 20, 25]) {
+      const p = hullPoint(side, z, 0.8);
+      w.beam(ship, [p[0] * 1.35, -14, z], p, 0.52, steel);
+      w.beam(ship, [p[0] * 1.35, -12.2, z], [0, -10, z], 0.35, oxide);
+    }
+  }
+  w.beam(ship, [0, 6.9, 23.1], [0, 16.3, -0.5], 0.048, steel);
+  for (let i = 0; i < 15; i++) {
+    const z = 21.8 - i * 1.39, y = 6.9 + (23.1 - z) * 9.4 / 23.6;
+    w.beam(ship, [0, y, z], [0.29, y - 0.92 + Math.sin(i) * 0.19, z - 0.25], 0.042,
+      [RED, FLAX, COPPER][i % 3]!, 0.64);
+  }
 }

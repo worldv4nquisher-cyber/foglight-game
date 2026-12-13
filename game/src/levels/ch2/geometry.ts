@@ -5,6 +5,13 @@ import type { Point } from './layout';
 export const v = (p: Point): THREE.Vector3 => new THREE.Vector3(...p);
 const UP = new THREE.Vector3(0, 1, 0);
 
+export function fadeBeam(geometry: THREE.BufferGeometry, alpha: (v: number) => number): void {
+  const uv = geometry.getAttribute('uv');
+  const colors: number[] = [];
+  for (let i = 0; i < uv.count; i++) colors.push(1, 1, 1, alpha(uv.getY(i)));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+}
+
 export class Whitebox {
   readonly root = new THREE.Group();
   private readonly cube = new THREE.BoxGeometry(1, 1, 1);
@@ -121,7 +128,8 @@ export class Whitebox {
     for (const [geometry, colors] of this.batches) {
       for (const [color, transforms] of colors) {
         const material = new THREE.MeshStandardMaterial({
-          color, roughness: 0.85, side: geometry.userData.twoSided ? THREE.DoubleSide : THREE.FrontSide,
+          color, vertexColors: geometry.hasAttribute('color'), roughness: 0.85,
+          side: geometry.userData.twoSided ? THREE.DoubleSide : THREE.FrontSide,
         });
         const instances = new THREE.InstancedMesh(geometry, material, transforms.length);
         transforms.forEach((matrix, i) => instances.setMatrixAt(i, matrix));

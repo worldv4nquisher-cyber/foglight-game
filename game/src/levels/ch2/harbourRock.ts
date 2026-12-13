@@ -2,9 +2,24 @@ import * as THREE from 'three';
 import { InstancedLodSet, type InstancePlacement } from '@/render/instancedLod';
 import { WET_LINE_GLSL, withTideLevel } from '@/render/tideUniforms';
 import type { AssetLoader } from '@/assets/AssetLoader';
+import type { AssetEntry } from '@/assets/manifest';
+import { harbourAssetPaths } from './harbourAssetPaths';
 import type { Point } from './layout';
 
 export const SHORE_ROCKS = ['env-rock-shore-b', 'env-rock-shore-d'] as const;
+export const CLIFF_ROCK: AssetEntry = {
+  key: 'ch2-s1-cliff-rock', type: 'ktx2', url: harbourAssetPaths.rock, group: 'ch2-s1', optional: true, art: true,
+};
+
+export function tiled(assets: AssetLoader, key: string): THREE.Texture | null {
+  if (!assets.has(key)) return null;
+  const texture = assets.getTexture(key).clone();
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 const { lerp, smoothstep } = THREE.MathUtils;
 
 function hash(x: number, y: number, z: number): number {
@@ -27,8 +42,8 @@ function fbm(x: number, y: number, z: number): number {
 
 function cliffSurface(point: (u: number, v: number) => Point, columns: number, rows: number, rear = false): THREE.BufferGeometry {
   const vertices: number[] = [], indices: number[] = [], colors: number[] = [], uv: number[] = [];
-  const shale = new THREE.Color(0x9ba39d), seam = new THREE.Color(0x495660);
-  const lichen = new THREE.Color(0x697159), dark = new THREE.Color(0x374950), color = new THREE.Color();
+  const shale = new THREE.Color(0xc7cfbf), seam = new THREE.Color(0x657686);
+  const lichen = new THREE.Color(0x8f9d78), dark = new THREE.Color(0x425e67), color = new THREE.Color();
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) {
     const [x, y, z] = point(i / columns, j / rows);
     const bed = (y + z * 0.115 + x * 0.08) / 2.4;
@@ -71,7 +86,11 @@ function headland(side: number): THREE.BufferGeometry {
     const face = 14.2 + nose * 13 + 0.092 * y + fold * 5.4 + rib + breakoff * 0.98 - ledge;
     const outside = 37 + Math.sin(z * 0.13 + side) * 4 + Math.sin(z * 0.036) * 5 + fold * 7 + rib;
     const shoulder = smoothstep(v, 0.24, 0.78);
-    return [side * lerp(face, outside, shoulder), y, z + (noise(side * 2, y * 0.13, z * 0.09) - 0.5) * 3];
+    const x = lerp(Math.max(face, 16.8 + rib * 0.64), outside, shoulder);
+    // Keep the mirror walks and the cistern approach clear of the rock skin.
+    const shelf = side < 0 && z > -48 ? Math.min(y, 38.45) : y;
+    return [side * x, shelf,
+      z + (noise(side * 2, y * 0.13, z * 0.09) - 0.5) * 3];
   }, 106, 65);
 }
 
@@ -80,25 +99,42 @@ function stack(center: Point, height: number, rx: number, rz: number, seed: numb
     const angle = u * Math.PI * 2, x = Math.cos(angle), z = Math.sin(angle);
     const y = center[1] + height * v;
     const bed = (y + 0.7 * z) / 1.9;
+    const cap = Math.max(0, (v - capStart) / (1 - capStart));
     const radius = ((1 - v * 0.27) * (0.83 + 0.25 * fbm(x * 2 + seed, y * 0.23, z * 2))
-      + Math.sin(angle * 5 + seed) * 0.055 - smoothstep(bed - Math.floor(bed), 0.8, 1) * 0.055)
-      * (1 - smoothstep(v, capStart, 1));
-    return [center[0] + x * rx * radius + v * 1.2, y + fbm(x + seed, 2, z) * 1.1 * (1 - v), center[2] + z * rz * radius];
+      + Math.sin(angle * 5 + seed + v * 1.6) * 0.082 - smoothstep(bed - Math.floor(bed), 0.8, 1) * 0.055)
+      * Math.sqrt(Math.max(0, 1 - cap * cap));
+    const tilt = (x * 0.53 + z * 0.36) * radius * cap * height * (1 - capStart);
+    return [center[0] + x * rx * radius + v * 1.2, y + tilt + fbm(x + seed, 2, z) * 1.1 * (1 - v), center[2] + z * rz * radius];
   }, 44, 34, true);
 }
 
-export function addHarbourRock(parent: THREE.Group, assets: AssetLoader, rock: THREE.Texture | null,
-  inner: { value: number }, outer: { value: number }): InstancedLodSet[] {
-  const material = withTideLevel(new THREE.MeshStandardMaterial({
-    map: rock, color: 0xe0e5dc, roughness: 0.88, vertexColors: true, side: THREE.DoubleSide,
-  }), WET_LINE_GLSL, outer);
-  for (const geo of [headland(-1), headland(1), stack([-4, -2.4, 35], 17, 8.1, 8, 4, 0.98),
+export function villageRock(parent: THREE.Group, rock: THREE.Texture | null = null, tide?: { value: number }): void {
+  const material = new THREE.MeshStandardMaterial({
+    map: rock, color: rock ? 0xf2f4ef : 0xa1b5bb, roughness: 0.88, vertexColors: true, side: THREE.DoubleSide,
+  });
+  if (tide) withTideLevel(material, WET_LINE_GLSL, tide);
+  for (const geo of [headland(-1), headland(1), stack([-4, -2.4, 35], 16.1, 8.1, 8, 4, 0.98),
     stack([-11, -2, -119], 42, 16, 11, 8), stack([10, -2, -121], 40, 17, 12, 15),
-    stack([-25, 6, -18], 34, 9, 11, 11), stack([28, -3, -10], 29, 13, 15, 10)]) {
+    stack([-5, -3, -119], 45, 10, 10, 17), stack([-23, -3, -64], 41, 7, 23, 5),
+    stack([-24, -3, -12], 41.6, 11, 15, 11, 0.96), stack([-26, -3, -33], 41.6, 9, 17, 14, 0.97),
+    stack([-36, -3, -17], 52, 8.9, 13, 52, 0.74), stack([-32, -3, -2], 46.5, 7.9, 11, 8, 0.82),
+    stack([-26, -3, -3], 41.2, 7, 8, 4, 0.9), stack([-21, -3, -6], 40.8, 5.2, 5.7, 21, 0.93),
+    stack([-24, -3, 4], 35, 7, 6, 23, 0.84), stack([-22, -3, 9], 25, 6.5, 6.2, 29, 0.73),
+    stack([-16.8, -3, 4], 26, 4.1, 6.2, 35), stack([-15.4, -3, -11], 33, 3.4, 6.1, 41),
+    stack([-33, -3, 11], 21, 11.5, 9, 31, 0.82), stack([-23, -3, 18], 11, 7.9, 5.8, 12, 0.63),
+    stack([23, -3, -38], 42, 8.1, 15, 16), stack([22, -3, -60], 43, 6.4, 20, 20),
+    stack([21, -3, -82], 38, 7.5, 13, 22), stack([-21, -3, -83], 45, 6.2, 14, 24),
+    stack([27, -3, -14], 43, 10, 14, 10, 0.76), stack([28, -3, 2], 33, 12, 10, 47, 0.73),
+    stack([23, -3, 9], 22, 6.8, 10.3, 49, 0.72), stack([27, -3, 17], 15, 7.1, 7.7, 50, 0.64)]) {
     const mesh = new THREE.Mesh(geo, material);
     mesh.receiveShadow = true;
     parent.add(mesh);
   }
+}
+
+export function addHarbourRock(parent: THREE.Group, assets: AssetLoader, rock: THREE.Texture | null,
+  inner: { value: number }, outer: { value: number }): InstancedLodSet[] {
+  villageRock(parent, rock, outer);
   const sets: InstancedLodSet[] = [];
   for (const [index, key] of SHORE_ROCKS.entries()) {
     if (!assets.has(key)) continue;

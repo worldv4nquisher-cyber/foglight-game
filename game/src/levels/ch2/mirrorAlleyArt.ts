@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { t } from '@/content/text';
 import type { PhysicsSystem } from '@/systems/PhysicsSystem';
+import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
+import type { AssetLoader } from '@/assets/AssetLoader';
+import { manifest } from '@/assets/manifest';
+import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
+import { CLIFF_ROCK, tiled, villageRock } from './harbourRock';
 import { v, Whitebox } from './geometry';
 import type { Point } from './layout';
-import { LANTERN, RECEIVER, RELAY, type MirrorRelay } from './mirrorRelay';
+import { LANTERN, RECEIVER, RELAY, MirrorRelay } from './mirrorRelay';
 
 const BRASS = 0xb98349, IRON = 0x35474b, RED = 0x8f4a37, TEAL = 0x286764, CREAM = 0xddd0a9;
 const WOOD = [0x6d4940, 0x98785b, 0xa18d70] as const;
@@ -15,23 +20,7 @@ const MOORINGS: readonly Point[] = [
   [14.2, 18.8, -55.4], [-13.9, 15.05, -45.3], [14.1, 23.05, -65.6], [-14.2, 21.45, -60.15],
 ];
 
-function ribbing(w: Whitebox): void {
-  const rock = new THREE.IcosahedronGeometry(1, 1);
-  const colors = [0x4d6264, 0x50676c, 0x647575, 0x667879, 0x3c5258];
-  for (const side of [-1, 1]) for (let i = 0; i < 25; i++) {
-    const z = -27 - i * 3.19;
-    const x = side * (19.9 + Math.sin(i * 7.15) * 1.35);
-    const quilt = 0.5 + 0.5 * Math.cos(i * 5.4);
-    for (let band = 0; band < 3; band++) {
-      const tilt = new THREE.Quaternion().setFromAxisAngle(FRONT, side * (band * 0.09 - 0.22));
-      w.shape(w.root, rock, colors[(i * 7 + band) % colors.length]!,
-        [x + side * band * (side === -1 ? 1.75 : 0.4), 5.7 + band * 12 + quilt * 3, z + 0.45 * band],
-        [3.7 + 1.8 * quilt, 8.4 + quilt * 2.4, 3.8 + quilt * 2.7], false, tilt);
-    }
-  }
-}
-
-function settlement(w: Whitebox): void {
+function settlement(w: Whitebox, playable: boolean): void {
   const g = w.root;
   const pail = new THREE.CylinderGeometry(0.33, 0.26, 0.58, 9);
   const ring = new THREE.TorusGeometry(0.33, 0.023, 5, 10);
@@ -40,11 +29,15 @@ function settlement(w: Whitebox): void {
     [1, 14.4, 27, -67, -55], [-1, -14.5, 18, -64, -55], [-1, -15.1, 25, -52, -45],
     [-1, -15.4, 32, -64, -55], [1, 14.4, 30, -84, -75]] as const) {
     const edge = x - side * 0.75;
-    w.box(g, [x, y - 0.19, (from + to) / 2], [1.55, 0.35, to - from], WOOD[0], walkable);
+    w.box(g, [x, y - 0.19, (from + to) / 2], [1.55, 0.35, to - from], WOOD[0], playable && walkable);
+    for (let z = from + 0.25; z < to; z += 0.5) {
+      w.box(g, [x, y, z], [1.57, 0.042, 0.485], WOOD[Math.abs(Math.floor(2 * z)) % 3]!);
+    }
     w.beam(g, [edge, y + 0.91, from], [edge, y + 0.91, to], 0.09, IRON);
     for (let z = from; z <= to; z += 2) {
       w.box(g, [edge, y + 0.45, z], [0.075, 0.94, 0.075], IRON);
-      w.beam(g, [edge, y - 0.23, z], [x + 2.4 * side, y - 2.9, z], 0.18, RED);
+      w.beam(g, [edge, y - 0.23, z], [x + 7.4 * side, y - 4.9, z], 0.18, RED);
+      w.beam(g, [edge, y - 0.42, z], [x + 7.4 * side, y - 0.42, z], 0.18, WOOD[1]);
     }
   }
   for (let i = 0; i < 26; i++) {
@@ -57,8 +50,9 @@ function settlement(w: Whitebox): void {
   for (const [x, y, z] of [[-11.6, 18, -60.1], [-11.6, 25, -41.95], [-11.6, 32, -60.1],
     [-11.6, 39, -41.95], [13.3, 15, -53.8], [12.3, 19, -65.3], [-17.9, 39, -18.5]] as const) {
     w.box(g, [x, y - 0.2, z], [1.5, 0.18, 1.15], RED);
-    w.beam(g, [x - 1.65, y - 3.95, z + 0.74], [x + 0.69, y - 0.35, z - 0.52], 0.25, WOOD[0]);
-    w.beam(g, [x - 1.65, y - 3.95, z - 0.74], [x + 0.69, y - 0.35, z + 0.52], 0.25, WOOD[0]);
+    for (const side of [-1, 1]) {
+      w.beam(g, [Math.sign(x) * 22, y - 5.95, z + side * 0.74], [x, y - 0.28, z - side * 0.52], 0.25, WOOD[0]);
+    }
   }
   for (const [x, y, z] of [[-13.5, 18, -59.6], [-13.4, 25, -41.85], [13.25, 15, -59.35], [12.9, 19, -65.1],
     [-18.75, 39, -29], [2.45, 10.95, -44.2], [-9.35, 39, -43.9]] as const) {
@@ -83,7 +77,7 @@ function settlement(w: Whitebox): void {
         [0.048, 0.42 + sway * 0.13, 0.28], [CREAM, RED, TEAL][j % 3]!, angle);
     }
   }
-  w.box(g, [4.6, 11.74, -44.5], [1.75, 1.25, 0.18], WOOD[0], true);
+  w.box(g, [4.6, 11.74, -44.5], [1.75, 1.25, 0.18], WOOD[0], playable);
   for (const x of [3.88, 5.32]) w.box(g, [x, 11.65, -44.58], [0.12, 1.42, 0.13], IRON);
   w.box(g, [4.6, 12.41, -44.49], [1.96, 0.12, 0.38], RED);
   w.box(g, [-15.5, 40.15, -14.6], [0.17, 2.3, 0.17], IRON);
@@ -94,6 +88,7 @@ function settlement(w: Whitebox): void {
 function fixtures(w: Whitebox): void {
   const g = w.root;
   const ends = new THREE.CylinderGeometry(0.22, 0.3, 0.24, 12);
+  const collar = new THREE.TorusGeometry(0.28, 0.032, 5, 16).rotateX(Math.PI / 2);
   for (const [i, mirror] of RELAY.entries()) {
     const base = MOORINGS[i]!;
     const [x, y, z] = mirror.center;
@@ -102,6 +97,9 @@ function fixtures(w: Whitebox): void {
     w.beam(g, [base[0], base[1] - 0.95, base[2]], hook, 0.09, IRON);
     w.beam(g, hook, [x, y - 0.95, z], 0.095, BRASS);
     w.shape(g, ends, IRON, [x, y + 0.78, z]);
+    w.shape(g, collar, BRASS, [x, y + 0.7, z]);
+    w.shape(g, ends, TEAL, [x, y - 0.89, z], [0.7, 0.72, 0.7]);
+    w.box(g, base, [0.31, 0.49, 0.39], RED);
     if (!mirror.control) continue;
     const [cx, cy, cz] = mirror.control;
     const handle: Point = [cx + (x > 0 ? -0.53 : 0.57), cy + 0.91, cz - 0.15];
@@ -109,14 +107,46 @@ function fixtures(w: Whitebox): void {
     w.beam(g, handle, [x, y - 0.72, z], 0.075, IRON);
     w.shape(g, ends, TEAL, [handle[0], cy + 0.15, handle[2]]);
     w.shape(g, ends, BRASS, handle);
+    w.shape(g, collar, RED, handle, [1.32, 1.4, 1.32]);
+    for (let j = 0; j < 5; j++) {
+      const a = j * Math.PI * 0.4;
+      w.beam(g, handle, [handle[0] + Math.cos(a) * 0.38, handle[1], handle[2] + Math.sin(a) * 0.38], 0.059, IRON);
+    }
   }
-  for (const x of [12.2, 14.6]) {
-    w.beam(g, [x, 22.2, -83.25], [x, 28, -83.25], 0.23, IRON);
-    w.beam(g, [x, 22.3, -83.25], [x + 2.4, 24.7, -83.25], 0.2, WOOD[0]);
-  }
+  w.box(g, [16.2, 22, -83.25], [3.5, 0.49, 4.27], IRON);
+  w.box(g, [14.6, 24.05, -83.25], [0.34, 3.92, 0.34], WOOD[1]);
   w.box(g, [13.85, 26, -83.25], [3.9, 0.33, 3.7], WOOD[0]);
   w.box(g, [13.6, 28.15, -83.25], [4.1, 0.24, 4], TEAL);
   w.box(g, [14.7, 27.08, -84.94], [1.7, 2, 0.2], RED);
+  for (const side of [-1, 1]) {
+    const z = -83.25 + side * 1.65;
+    w.box(g, [13.6, 28, z], [4.52, 0.17, 0.17], BRASS);
+    w.beam(g, [11.96, 25.87, z], [14.88, 22.14, z], 0.33, RED);
+    w.beam(g, [14.88, 22.14, z], [14.88, 28, z], 0.32, WOOD[1]);
+    w.beam(g, [12.04, 25.76, z], [22, 25.76, z], 0.26, IRON);
+    w.box(g, [12, 27, z], [0.17, 2.1, 0.17], RED);
+    w.beam(g, [11.59, 28.18, z], [13.6, 29.16, z], 0.17, RED);
+    w.beam(g, [15.61, 28.18, z], [13.6, 29.16, z], 0.17, RED);
+    w.orientedBox(g, [13.6 + side * 1.04, 28.76, -83.25], [2.48, 0.16, 4.36], TEAL,
+      new THREE.Quaternion().setFromAxisAngle(FRONT, -side * 0.46));
+  }
+  w.box(g, [13.6, 29.33, -83.25], [0.23, 0.25, 4.6], BRASS);
+  w.shape(g, new THREE.TorusGeometry(0.61, 0.074, 6, 24).rotateY(Math.PI / 2), BRASS, RECEIVER);
+  w.shape(g, new THREE.CylinderGeometry(0.49, 0.15, 1.2, 12, 1, true).rotateZ(Math.PI / 2),
+    BRASS, [12.82, 28.69, -83.25]);
+}
+
+export function distantRelay(w: Whitebox, solved: boolean): void {
+  settlement(w, false);
+  fixtures(w);
+  const relay = new MirrorRelay(solved);
+  const frame = new THREE.TorusGeometry(0.74, 0.085, 6, 16);
+  const disc = new THREE.CylinderGeometry(0.73, 0.81, 0.16, 16).rotateX(Math.PI / 2);
+  for (const [i, mirror] of RELAY.entries()) {
+    const turn = new THREE.Quaternion().setFromUnitVectors(FRONT, relay.normal(i));
+    w.shape(w.root, frame, BRASS, mirror.center, [1, 1, 1], false, turn);
+    w.shape(w.root, disc, 0x88a9aa, mirror.center, [1, 1, 1], false, turn);
+  }
 }
 
 function plaque(text: string, at: Point, width: number, face = 0): THREE.Mesh {
@@ -149,8 +179,21 @@ function glass(dark: number, glow: number): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color: dark, roughness: 0.18, metalness: 0.18, emissive: glow, emissiveIntensity: 0.11 });
 }
 
+export const VILLAGE_ASSETS = [...manifest.filter(({ key }) => key === SKY_CLOUDS_KEY), CLIFF_ROCK];
+
+export function villageBackdrop(scene: THREE.Scene, assets: AssetLoader): SkyDome {
+  const sky = new SkyDome(440);
+  sky.applyAtmosphere(ATMOSPHERE_PRESETS['overcast-dusk']);
+  if (assets.has(SKY_CLOUDS_KEY)) sky.setClouds(assets.getTexture(SKY_CLOUDS_KEY));
+  const cliffs = new THREE.Group();
+  villageRock(cliffs, tiled(assets, CLIFF_ROCK.key));
+  scene.add(sky, cliffs);
+  return sky;
+}
+
 export function harbourWater(): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
+    uniforms: { horizon: { value: new THREE.Color(ATMOSPHERE_PRESETS['overcast-dusk'].sky.horizon) } },
     vertexShader: `
       varying vec3 world;
       void main() {
@@ -160,6 +203,7 @@ export function harbourWater(): THREE.Mesh {
     `,
     fragmentShader: `
       varying vec3 world;
+      uniform vec3 horizon;
       void main() {
         float y = world.z;
         float x = world.x;
@@ -169,8 +213,10 @@ export function harbourWater(): THREE.Mesh {
         float openSky = exp(-x*x*.008);
         vec3 water = mix(vec3(.039,.098,.109), vec3(.12,.23,.24), openSky);
         water += vec3(.084,.125,.13) * glint;
-        float fog = 1. - exp(-.000098 * pow(distance(world, cameraPosition), 2.));
-        gl_FragColor = vec4(mix(water, vec3(.34,.43,.45), fog), 1.);
+        float dist = distance(world, cameraPosition);
+        float fog = 1. - exp(-.000035 * dist * dist);
+        vec3 haze = mix(vec3(.27,.36,.4), horizon, smoothstep(125., 235., dist));
+        gl_FragColor = vec4(mix(water, haze, fog), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -191,8 +237,7 @@ export class MirrorAlleyArt {
 
   constructor(physics: PhysicsSystem) {
     const w = new Whitebox(physics);
-    ribbing(w);
-    settlement(w);
+    settlement(w, true);
     fixtures(w);
     w.finish();
     this.root.add(w.root, harbourWater());
