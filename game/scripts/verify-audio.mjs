@@ -209,6 +209,19 @@ test('三钟：不同音高可同时衰减，同一口复敲淡出旧尾音，�
   assert.ok(ctx.sources.every(s => s.disconnected));
 });
 
+test('镜巷接力：后一面镜亮起不截断上一面的余响', () => {
+  const ctx = new FakeContext();
+  const audio = new AudioSystem(ctx);
+  const scene = Ambience.forScene({ audio, assets: { getAudio: () => ({ duration: 2.6 }) } }, 'ch2-s3');
+  scene.play('sfx-beam-connect', 0.32, 0.9);
+  ctx.advance(1);
+  scene.play('sfx-beam-connect', 0.32, 0.98);
+  assert.equal(ctx.sources.length, 2);
+  assert.ok(ctx.sources.every(s => s.stopped === null));
+  audio.stopSceneTails();
+  assert.ok(ctx.sources.every(s => s.stopped !== null));
+});
+
 test('拟音：四种材质非静音、不削波，水花为独立双声道，同素材复用', () => {
   const ctx = new FakeContext();
   ctx.createBuffer = (channels, n) => {

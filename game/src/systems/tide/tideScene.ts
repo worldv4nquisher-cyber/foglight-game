@@ -63,8 +63,8 @@ export function bindSfxFallback(events: EventBus, audio: AudioSystem, getBuffer?
         const click = key.startsWith('sfx-mirror-click') || key === 'sfx-dial-click';
         const vary = click || key.startsWith('sfx-lantern-') || key.startsWith('amb-');
         const speed = vary ? rate * (0.97 + Math.random() * 0.06) : rate;
-        // 变潮可反复切换，同一口钟可反复试敲；只交叉淡化同一声源的长尾，三钟可合鸣。
-        const tail = key === 'sfx-tide-bell-ring' ? `bell-${rate}`
+        // 各钟、各镜用固定的不同音高；复敲同一声源才交叉淡化，保留合鸣。
+        const tail = key === 'sfx-tide-bell-ring' || key === 'sfx-beam-connect' ? `${key}-${rate}`
           : key === 'sfx-tide-rise' || key === 'sfx-tide-fall' ? 'tide'
           : r.buffer.duration > 1 ? id : undefined;
         const gain = volume * Math.min(0.81, r.volume * (key.startsWith('amb-') ? 0.61 : 0.74));
