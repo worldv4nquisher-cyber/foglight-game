@@ -84,6 +84,17 @@ class FakeSource extends FakeNode {
   }
 }
 class FakeContext {
+  sampleRate = 44100;
+  createStereoPanner() {
+    return Object.assign(new FakeNode(this, 'pan'), { pan: new FakeParam(0) });
+  }
+  createConvolver() {
+    return new FakeNode(this, 'convolver');
+  }
+  createBuffer(channels, length) {
+    const data = Array.from({ length: channels }, () => new Float32Array(length));
+    return { length, getChannelData: (i) => data[i] };
+  }
   constructor() {
     this.currentTime = 0;
     this.state = 'running';
@@ -538,24 +549,84 @@ test('032 谜题件：拨盘 / 镜子 / 微调限频 60 ms / 提灯拿放 / 木�
   assert.ok(readFileSync(new URL('../src/scenes/LevelScene.ts', import.meta.url), 'utf8').includes('bindPuzzleSfx(events)'));
 });
 
-test('032 脚步：着地按距离每半个动画周期一步（走 0.64 m / 小跑 0.96 m，起步半步就响）；离地 / busy / 停下不响；材质按碰撞体名 / 室内 / 场景默认', () => {
+function footRig(footing) {
+  const ctx = new FakeContext();
+  const game = { audio: new AudioSystem(ctx), assets: { getAudio: (key) => ({ key }) }, flow: {} };
+  const b = { enabled: true, onGround: true, ground: { name: 's1-pier-deck-collider' }, position: { y: 1 },
+    velocity: { x: 1.6, z: 0 }, actualVelocity: { x: 1.6, z: 0 } };
+  const rig = { visual: { visible: true }, body: { body: b }, controller: { stairs: { speed: null } } };
+  return { b, rig, ctx, f: new Footsteps(game, rig, 's1', footing) };
+}
+
+test('脚步：只在落脚帧播放，左右脚交替；湿地叠水声，房间共享混响并随实体释放', () => {
+  const zone = { waterLevel: 0 };
+  const { b, rig, ctx, f } = footRig(() => zone);
+  rig.animator = { footContact: null };
+  const step = (foot) => { rig.animator.footContact = foot; f.update(0.2); };
+  for (let i = 0; i < 5; i++) step(null);
+  b.velocity.x = 0;
+  step('left');
+  b.velocity.x = 1.6;
+  b.actualVelocity.x = 0;
+  step('right');
+  assert.equal(ctx.sources.length, 0, '未落脚、随船移动、顶墙不响');
+  b.actualVelocity.x = 1.6;
+  step('right');
+  const [direct] = ctx.sources[0].out[0].out;
+  assert.equal(ctx.sources[0].out[0].out.length, 1);
+  assert.ok(direct.pan.value > 0);
+  zone.waterLevel = 1.1;
+  zone.room = 'tower';
+  step('left');
+  assert.equal(ctx.sources.length, 3);
+  assert.match(ctx.sources[1].buffer.key, /^sfx-step-wood-/);
+  assert.notEqual(ctx.sources[1].buffer.key, ctx.sources[0].buffer.key);
+  assert.match(ctx.sources[2].buffer.key, /^sfx-step-wet-/);
+  const [pan, room] = ctx.sources[1].out[0].out;
+  assert.ok(pan.pan.value < 0);
+  assert.equal(room, ctx.sources[2].out[0].out[1]);
+  assert.equal(room.out[0], direct.out[0], '同一音效总线');
+  assert.ok(room.buffer.getChannelData(0).some((n) => n !== 0));
+  zone.waterLevel = 0;
+  zone.room = 'nave';
+  b.justLanded = true;
+  b.impactSpeed = 6;
+  f.fixedUpdate();
+  b.justLanded = false;
+  f.fixedUpdate();
+  step(null);
+  step(null);
+  assert.equal(ctx.sources.length, 4, '落地冲击只响一次');
+  assert.ok(ctx.sources[3].out[0].out[1].buffer.length > room.buffer.length);
+  f.onDetach();
+  assert.ok(room.disconnected);
+});
+
+test('脚步：无动画按距离计步；离地 / busy 不响；材质按碰撞体名 / 室内 / 场景默认', () => {
   assert.equal(STEP_M.walk, 0.64);
   assert.equal(STEP_M.jog, 0.96);
-  const ev = new EventBus();
-  const got = [];
-  ev.on('sfx:play', ({ id }) => got.push(id));
-  const f = new Footsteps(ev, 's1');
-  const walk = (m, o = {}) => { for (let d = 0; d < m - 1e-9; d += 0.04) f.update({ dist: 0.04, onGround: true, running: false, busy: false, ground: 's1-pier-deck-collider', indoor: false, ...o }); };
+  const { b, rig, ctx, f } = footRig();
+  const got = () => ctx.sources.map((s) => s.buffer.key.slice(0, -2));
+  const walk = (m, o = {}) => {
+    b.actualVelocity.x = b.velocity.x = o.running ? 3.2 : 1.6;
+    b.onGround = o.onGround ?? true;
+    rig.controller.busy = o.busy;
+    if (o.ground) b.ground.name = o.ground;
+    for (let d = 0; d < m - 1e-9; d += 0.04) f.update(0.04 / b.velocity.x);
+  };
   walk(0.32);
-  assert.deepEqual(got, ['sfx-step-wood'], '起步半步就响');
+  assert.deepEqual(got(), ['sfx-step-wood'], '起步半步就响');
   walk(0.64 * 3);
-  assert.equal(got.length, 4);
+  assert.equal(got().length, 4);
   walk(1.0, { onGround: false });
   walk(1.0, { busy: true });
-  assert.equal(got.length, 4, '空中 / 动作中不走脚步');
-  got.length = 0;
+  assert.equal(got().length, 4, '空中 / 动作中不走脚步');
+  ctx.sources.length = 0;
   walk(0.96 * 2 + 0.48, { running: true, ground: 'ground-collider' });
-  assert.deepEqual(got, ['sfx-step-sand', 'sfx-step-sand', 'sfx-step-sand'], 'S1 默认沙地，小跑 0.96 m 一步');
+  assert.deepEqual(got(), ['sfx-step-sand', 'sfx-step-sand', 'sfx-step-sand'], 'S1 默认沙地，小跑 0.96 m 一步');
+  assert.equal(surfaceOf('s3-bridge-deck-collider', false, SCENE_SURFACES.s3), 'stone');
+  assert.equal(surfaceOf('cliff-path-surface-stone', false, SCENE_SURFACES['ch2-s2']), 'stone');
+  assert.equal(surfaceOf('boarding-pier-surface-wood', true, SCENE_SURFACES['ch3-s1']), 'wood');
   const s2 = SCENE_SURFACES.s2;
   const s3 = SCENE_SURFACES.s3;
   assert.equal(surfaceOf('room-floor-collider', true, s2), 'indoor');
@@ -606,7 +677,11 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   for (const id of ids) assert.ok(keys.has(id) || SFX_ALIASES[id]?.every((k) => keys.has(k)), id);
   assert.equal(manifest.find((e) => e.key === 'amb-rain-light').group, 'common', 'S1 / S2 都用细雨');
   const lv = readFileSync(new URL('../src/scenes/LevelScene.ts', import.meta.url), 'utf8');
-  assert.ok(lv.includes('this.footsteps?.update(') && lv.includes('this.ambience?.update(dt'));
+  assert.ok(lv.includes('entity.add(new Footsteps(') && lv.includes('this.ambience?.update(dt'));
+  for (const scene of ['ch2/Harbour', 'ch2/MirrorAlley', 'ch2/Lighthouse', 'ch3/Nave', 'ch3/Terrace', 'ch3/BellTower']) {
+    const code = readFileSync(new URL(`../src/levels/${scene}Scene.ts`, import.meta.url), 'utf8');
+    assert.equal(code.match(/entity\.add\(new Footsteps\(/g)?.length, 1, scene);
+  }
 });
 
 test('032 UI 音：按钮点击委托（确认 / 返回·取消 / 翻页箭头与日志条目不响）、Esc 返回、日志打开、阅读器展纸、翻页 a–c；直接 playBuffer 带增益、没文件不响、解绑移除监听；Reader.flip 发 reader:page', () => {

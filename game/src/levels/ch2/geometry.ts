@@ -27,7 +27,8 @@ export class Whitebox {
   }
 
   shape(parent: THREE.Group, geometry: THREE.BufferGeometry, color: number, position: Point,
-    size: Point = [1, 1, 1], solid: boolean | ColliderKind | 'camera' = false, rotation = new THREE.Quaternion(), visible = true): void {
+    size: Point = [1, 1, 1], solid: boolean | ColliderKind | 'camera' = false, rotation = new THREE.Quaternion(), visible = true,
+    colliderName?: string): void {
     parent.updateWorldMatrix(true, false);
     const matrix = new THREE.Matrix4().compose(v(position), rotation, v(size)).premultiply(parent.matrixWorld);
     if (visible) {
@@ -37,18 +38,18 @@ export class Whitebox {
       if (!transforms) colors.set(color, transforms = []);
       transforms.push(matrix);
     }
-    if (solid) this.addCollider(geometry, matrix, solid === true ? 'collider' : solid);
+    if (solid) this.addCollider(geometry, matrix, solid === true ? 'collider' : solid, colliderName);
   }
 
-  private addCollider(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, kind: ColliderKind | 'camera'): void {
+  private addCollider(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, kind: ColliderKind | 'camera', name = this.colliderName): void {
     const material = new THREE.MeshBasicMaterial();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.matrixAutoUpdate = false;
     mesh.matrix.copy(matrix);
     mesh.matrixWorldNeedsUpdate = true;
     this.physics.addMesh(mesh, kind === 'camera'
-      ? { cameraOnly: true, name: this.colliderName }
-      : { kind, blocksCamera: this.blocksCamera, name: this.colliderName });
+      ? { cameraOnly: true, name }
+      : { kind, blocksCamera: this.blocksCamera, name });
     material.dispose();
   }
 
@@ -60,8 +61,8 @@ export class Whitebox {
     this.shape(parent, this.cube, color, p, size, false, rotation);
   }
 
-  floor(parent: THREE.Group, p: Point, width: number, length: number, color: number): void {
-    this.box(parent, [p[0], p[1] - 0.18, p[2]], [width, 0.36, length], color, true);
+  floor(parent: THREE.Group, p: Point, width: number, length: number, color: number, name?: string): void {
+    this.shape(parent, this.cube, color, [p[0], p[1] - 0.18, p[2]], [width, 0.36, length], true, undefined, true, name);
   }
 
   beam(parent: THREE.Group, a: Point, b: Point, width: number, color: number, depth = width, cameraOnly = false): void {

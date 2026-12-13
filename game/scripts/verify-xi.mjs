@@ -38,7 +38,7 @@ import { rowerSeat, tieBoatStand, oarlock, alignXiTo, rowingAngles, oarHandleDir
 import { TraversalLink } from '@/entities/components/TraversalLink';
 import { s1StepLinks, S1 } from '@/levels/s1/layout';
 import { buildLods, setForceLod0, applyLodDistances } from '@/render/lod';
-import { findXiClip, makeTurnTail } from '@/entities/xi/XiAnimator';
+import { findXiClip, makeTurnTail, XiAnimator } from '@/entities/xi/XiAnimator';
 import { xiActionTiming, XiActions } from '@/entities/xiActions';
 import { applyXiMaterials, xiFaceSdfParams, xiFaceLit, xiWetColor, xiWetRoughness, xiMaterialKind, XI_SHADOW_TINT, XI_SHADOW_TINT_WARM } from '@/render/xiMaterials';
 import { stepLocomotion } from '@/systems/locomotion';
@@ -382,6 +382,31 @@ if (existsSync(animsFile) && existsSync(modelFile)) {
   const renamed = clips.map((c) => (c.name === 'xi-ignite-lever' ? Object.assign(c.clone(), { name: 'xi-pull-lever' }) : c));
   assert.equal(findXiClip(renamed, 'xi-ignite-lever')?.name, 'xi-pull-lever', '旧名 xi-pull-lever 别名');
   assert.equal(clips.find((c) => c.name === 'xi-step-across').userData?.eventFrames?.leftLand, 22, 'GLTFLoader 把 animation extras 放进 clip.userData');
+
+  for (const [name, speed, dy] of [
+    ['xi-walk', 1.6, 0], ['xi-jog', 3.2, 0], ['xi-walk-lantern', 1.6, 0], ['xi-jog-lantern', 3.2, 0],
+    ['xi-stairs-up', 0.7091, 0.01], ['xi-stairs-down', 0.7091, -0.01],
+  ]) {
+    const animator = new XiAnimator({ model: scene, clips, lantern: () => name.endsWith('-lantern') });
+    const body = { actualVelocity: { x: speed, z: 0 }, position: { y: dy }, prevPosition: { y: 0 } };
+    animator.entity = { require: () => ({ body, stairs: { speed: dy ? speed : null } }) };
+    animator.onAttach();
+    const clip = animator.clips.get(name);
+    const action = animator.mixer.clipAction(clip);
+    const contacts = [];
+    for (let i = 0; i < 60; i++) {
+      animator.fixedUpdate(1 / 60);
+      animator.update(1 / 60);
+      if (!animator.footContact) continue;
+      contacts.push(animator.footContact);
+      const frame = clip.userData.footsteps[animator.footContact[0]][0];
+      const lag = action.time - frame / XI_FPS;
+      assert.ok(lag >= 0 && lag < 1 / XI_FPS, `${name} 落脚偏差 ${lag} 秒`);
+    }
+    assert.deepEqual(contacts, speed === 3.2 ? ['right', 'left', 'right'] : ['right', 'left'], name);
+    animator.onDetach();
+  }
+  out.push('真动画：走跑 / 提灯 / 上下楼触地与 GLB 左右脚事件误差小于一帧 ✓');
 
   const bones = [];
   scene.traverse((o) => o.isBone && bones.push(o));

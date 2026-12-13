@@ -5,6 +5,7 @@ import type { Game } from '@/core/Game';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
+import { Footsteps } from '@/systems/audio/footsteps';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
@@ -84,6 +85,7 @@ export class MirrorAlleyScene extends BaseScene {
     bounce.position.set(-9, 3, 8);
     this.scene.add(bounce);
     this.scene.add(buildVillage(this.physics, false, true), this.art.root);
+    this.rig.entity.add(new Footsteps(this.game, this.rig, 'ch2-s2'));
     this.entities.add(this.rig.entity);
     this.rig.visual.visible = !this.shot;
     this.physics.killY = -1.4;

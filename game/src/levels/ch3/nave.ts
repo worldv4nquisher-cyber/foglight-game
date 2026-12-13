@@ -154,8 +154,12 @@ export class NavePuzzles {
     this.gateProgress = 1;
   }
 
+  inBasin(pos: THREE.Vector3): boolean {
+    return pos.x < 7.2 && pos.z > -25.8 && pos.z < 12;
+  }
+
   isColdWater(pos: THREE.Vector3): boolean {
-    return pos.x < 7.2 && pos.z > -25.8 && pos.z < 12.0 && pos.y < this.waterLevel - 0.32;
+    return this.inBasin(pos) && pos.y < this.waterLevel - 0.32;
   }
 
   fixedUpdate(dt: number): { beamJustConnected: boolean; gateJustOpened: boolean; bargeJustLocked: boolean } {

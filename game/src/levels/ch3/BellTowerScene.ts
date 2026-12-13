@@ -6,6 +6,7 @@ import { gameplay } from '@/config/gameplay';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
+import { Footsteps } from '@/systems/audio/footsteps';
 import { CharacterNearFade, nearFadeAlpha } from '@/render/nearFade';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
 import { BaseScene } from '@/scenes/BaseScene';
@@ -148,6 +149,10 @@ export class BellTowerScene extends BaseScene {
     this.rig = createPlayer(this.game, this.physics, spawn, () => this.follow.moveYaw);
     this.nearFade = new CharacterNearFade(this.rig.visual);
     this.follow.target = this.rig.entity.object3D;
+    this.rig.entity.add(new Footsteps(this.game, this.rig, 'ch3-s3', (p) => ({
+      room: this.follow.indoorVolumes.some((v) => v.containsPoint(p)) && p.y < TOWER_CENTER.baseY + 20
+        ? (p.y < TOWER_CENTER.baseY + 8 ? 'tower' : 'short') : undefined,
+    })));
     this.entities.add(this.rig.entity);
     if (this.shot) this.rig.visual.visible = false;
 

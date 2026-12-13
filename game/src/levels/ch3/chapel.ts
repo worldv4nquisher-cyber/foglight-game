@@ -160,7 +160,7 @@ function buildS1SunkenNave(w: Whitebox, playableS1: boolean, piers: Whitebox, fo
     foreground.rail(foreground.root, [7.5, 2.0, -2.8], [7.5, 2.0, -10.8], BEAM, true);
     foreground.rail(foreground.root, [7.5, 2.0, -13.2], [7.5, 2.0, -24.0], BEAM, true);
     // Timber boarding pier spur reaching from east cloister (x = 7.5) out to the barge dock (x = 1.65)
-    w.floor(g, [4.6, 2.0, -12.0], 6.0, 2.4, TIMBER);
+    w.floor(g, [4.6, 2.0, -12.0], 6.0, 2.4, TIMBER, 'boarding-pier-surface-wood');
     w.box(g, [2.2, 1.0, -11.0], [0.28, 2.0, 0.28], BEAM);
     w.box(g, [2.2, 1.0, -13.0], [0.28, 2.0, 0.28], BEAM);
     w.box(g, [5.0, 1.0, -11.0], [0.28, 2.0, 0.28], BEAM);

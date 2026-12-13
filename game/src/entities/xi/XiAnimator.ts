@@ -102,6 +102,8 @@ export class XiAnimator extends Component {
   readonly blend: LocoBlend = locoBlend(0);
   /** 当前状态（dev / smoke 读） */
   state = 'idle';
+  /** 本帧主移动动画跨过的触地帧；undefined 表示缺少移动动画。 */
+  footContact: 'left' | 'right' | null | undefined = null;
   private readonly slots = new Map<string, Slot>();
   private readonly lantern: () => boolean;
   private body!: KinematicBody;
@@ -312,6 +314,7 @@ export class XiAnimator extends Component {
     let rootZ = 0;
     /** 本帧是纯移动层：根速度（m/s），用于权重淡化后的播放率补偿 */
     let locoSpeed: number | null = null;
+    let stride: Slot | undefined | null = null;
     const turn = this.turn;
     if (turn) {
       state = turn.turned ? 'turn-tail' : 'turn';
@@ -373,10 +376,11 @@ export class XiAnimator extends Component {
         s.fade = 1 / FADE;
         s.action.timeScale = stairsRate(this.speed);
         this.ensurePlaying(s);
-      } else this.setLoco(this.speed, lantern);
+        stride = s;
+      } else stride = this.setLoco(this.speed, lantern);
     } else {
       // 移动层内部按 LOCO_FADE 淡化 + 起停播放率补偿（batch8 起步滑步），见下面权重更新之后
-      this.setLoco(this.speed, lantern, 1 / LOCO_FADE);
+      stride = this.setLoco(this.speed, lantern, 1 / LOCO_FADE);
       state = this.blend.jog > 0.5 ? 'jog' : this.blend.walk > 0.5 ? 'walk' : 'idle';
       locoSpeed = this.speed;
     }
@@ -392,7 +396,21 @@ export class XiAnimator extends Component {
       if (s.w <= 0 && s.target <= 0 && s.action.isRunning() && !XiAnimator.LOCO.has(s.action.getClip().name)) s.action.stop();
     }
     if (locoSpeed !== null) this.compensateLoco(locoSpeed, lantern);
+    // 在走跑对相、起停速率补偿之后采样，切换动作本身不算一次落脚。
+    const action = stride?.action;
+    const before = action?.time ?? 0;
     this.mixer.update(dt);
+    this.footContact = null;
+    if (this.speed > 0.1 && stride !== null) {
+      if (!action) this.footContact = undefined;
+      else {
+        const clip = action.getClip();
+        const steps = (clip.userData as { footsteps?: { l: number[]; r: number[] } }).footsteps;
+        const crossed = (t: number) => action.time < before ? t > before || t <= action.time : t > before && t <= action.time;
+        if (crossed((steps?.l[0] ?? 0) / XI_FPS)) this.footContact = 'left';
+        else if (crossed(steps?.r[0] !== undefined ? steps.r[0] / XI_FPS : clip.duration / 2)) this.footContact = 'right';
+      }
+    }
   }
 
   private static readonly LOCO = new Set([
@@ -412,7 +430,7 @@ export class XiAnimator extends Component {
   }
 
   /** 移动层目标权重（另一套变体置 0）；fade = 每秒权重变化量 */
-  private setLoco(speed: number, lantern: boolean, fade = 1 / FADE): void {
+  private setLoco(speed: number, lantern: boolean, fade = 1 / FADE): Slot | undefined {
     const b = locoBlend(speed, this.blend);
     const sfx = lantern ? '-lantern' : '';
     const idle = this.slots.get(`xi-idle${sfx}`) ?? this.slots.get('xi-idle');
@@ -427,6 +445,7 @@ export class XiAnimator extends Component {
       const jd = jog.action.getClip().duration;
       jog.action.time = ((walk.action.time % wd) / wd) * jd;
     }
+    return b.jog > b.walk ? jog : walk;
   }
 
   /** 起停瞬间权重还没到位：walk / jog 播放率同乘 locoRateComp（稳态 k = 1，不改变） */

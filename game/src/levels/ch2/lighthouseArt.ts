@@ -214,6 +214,12 @@ export class LighthouseArt {
     return point.y >= 13.85 && point.y <= 33 && Math.hypot(point.x + 4, point.z - 35) < 3.4;
   }
 
+  /** 两处站台木板铺在连续石板碰撞面上，范围同 station()。 */
+  static onStationPlanks({ x, y, z }: THREE.Vector3): boolean {
+    return (Math.abs(y - 39) < 0.1 && Math.abs(x + 20.9) <= 3.6 && z >= -9.89 && z <= -3.41)
+      || (Math.abs(y - 14) < 0.1 && Math.abs(x + 4) <= 1.85 && z >= 28.875 && z <= 32.185);
+  }
+
   constructor(physics: PhysicsSystem) {
     const w = new Whitebox(physics);
     station(w);

@@ -5,6 +5,7 @@ import type { Game } from '@/core/Game';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
+import { Footsteps } from '@/systems/audio/footsteps';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
@@ -87,6 +88,10 @@ export class LighthouseScene extends BaseScene {
     const shell = village.getObjectByName(TOWER_SHELL);
     if (shell) this.art.cutaway.attach(shell, true);
     this.scene.add(evening, village, this.art.root);
+    this.rig.entity.add(new Footsteps(this.game, this.rig, 'ch2-s3', (p) => ({
+      room: LighthouseArt.inTower(p) && p.y < 32 ? 'tower' : undefined,
+      surface: LighthouseArt.onStationPlanks(p) ? 'wood' : undefined,
+    })));
     this.entities.add(this.rig.entity);
     this.rig.visual.visible = !this.shot;
     this.physics.killY = -1.4;
