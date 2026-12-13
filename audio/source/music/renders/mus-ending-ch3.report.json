@@ -1,0 +1,29 @@
+{
+ "file": "mus-ending-ch3.ogg",
+ "vorbisQ": 6.0,
+ "bytes": 709234,
+ "seconds": 42.0,
+ "samples": 1852200,
+ "srcSamples": 1852200,
+ "kbps": 135.1,
+ "lufs": -19.9,
+ "lra": 11.1,
+ "truePeakDb": -4.69,
+ "limiter": {
+  "maxGrDb": 0.0,
+  "grSeconds": 0.0
+ },
+ "oneshot": true,
+ "headTail": {
+  "firstSampleAbs": 0.0,
+  "first10msDb": -119.4,
+  "last1sDb": -240.0,
+  "lastSampleAbs": 0.0
+ },
+ "shortTermLufs": {
+  "p50": -20.2,
+  "p90": -17.7,
+  "max": -15.7
+ },
+ "path": "art/audio/music/mus-ending-ch3.ogg"
+}

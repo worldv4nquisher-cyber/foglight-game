@@ -5,7 +5,7 @@ import type { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { CameraTrack, makePose } from '@/systems/camera/CameraTrack';
 import { CutsceneClock } from '@/systems/cutscene/CutsceneClock';
 import { CutscenePlayer, sampleShots, shotAt, type CutsceneEnd, type Shot, type ShotKey } from '@/systems/cutscene/CutscenePlayer';
-import { ENDING_MUSIC, ENDING_SKIP_FADE_SEC } from '@/systems/audio/endingMusic';
+import { type EndingMusic, ENDING_SKIP_FADE_SEC } from '@/systems/audio/endingMusic';
 import {
   CH3_ENDING_CUE_LIST,
   CH3_ENDING_ID,
@@ -20,6 +20,7 @@ import {
 } from '@/content/cutscenes/ch3Ending';
 
 export interface Ch3EndingHost {
+  music: EndingMusic;
   game: Game;
   scene: THREE.Scene;
   cameraFollow: CameraFollowSystem;
@@ -56,7 +57,7 @@ export class Ch3Ending {
   constructor(private readonly h: Ch3EndingHost) {
     const { game } = h;
     this.clock = new CutsceneClock({
-      audio: () => null,
+      audio: () => h.music.position,
       now: () => performance.now(),
       paused: () => game.isPaused,
     });
@@ -103,7 +104,8 @@ export class Ch3Ending {
     game.ui.hud.setPuzzleBar(null);
     game.ui.hud.hide();
     game.ui.subtitles.track.setTimeline(CH3_ENDING_SUBTITLES);
-    this.startMusic();
+    this.clock.startFallback();
+    this.h.music.onIgnited();
     this.offs.push(
       game.ui.skip.register(
         {
@@ -142,17 +144,7 @@ export class Ch3Ending {
     this.cam.removeFromParent();
     this.propsRoot.removeFromParent();
     disposeObject3D(this.propsRoot);
-    if (!this.h.game.assets.loadedGroups.includes('s3')) {
-      this.h.game.assets.unload(ENDING_MUSIC);
-    }
-  }
-
-  private startMusic(): void {
-    const { audio, assets } = this.h.game;
-    void assets.loadAudio(ENDING_MUSIC).then((buf) => {
-      if (!buf || !this.h.alive() || this.finishing) return;
-      audio.playMusic(buf, { key: ENDING_MUSIC, loop: false, fadeIn: 0.4, crossfade: 0.4 });
-    });
+    this.h.music.dispose();
   }
 
   private onCue(id: (typeof CH3_ENDING_CUE_LIST)[number][0]): void {
@@ -236,7 +228,7 @@ export class Ch3Ending {
     const { game } = this.h;
     if (how === 'skip') {
       game.events.emit('cutscene:skip', { id: CH3_ENDING_ID });
-      if (game.audio.musicKey === ENDING_MUSIC) game.audio.stopMusic(ENDING_SKIP_FADE_SEC);
+      this.h.music.skip();
       game.ui.subtitles.track.clear();
       this.skipFade = { from: game.ui.fade.opacity, t0: performance.now() };
       return;

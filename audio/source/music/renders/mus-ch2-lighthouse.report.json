@@ -1,0 +1,33 @@
+{
+ "file": "mus-ch2-lighthouse.ogg",
+ "vorbisQ": 7.0,
+ "bytes": 2320247,
+ "seconds": 144.0,
+ "samples": 6350400,
+ "srcSamples": 6350400,
+ "kbps": 128.9,
+ "lufs": -19.9,
+ "lra": 8.4,
+ "truePeakDb": -4.71,
+ "limiter": {
+  "maxGrDb": 0.0,
+  "grSeconds": 0.0
+ },
+ "seamSrc": [
+  -92.3,
+  -78.6,
+  -21.8
+ ],
+ "seamDec": [
+  -45.8,
+  -78.7,
+  -21.8
+ ],
+ "seamDecVsTrackStepP999": -54.5,
+ "shortTermLufs": {
+  "p50": -20.8,
+  "p90": -17.0,
+  "max": -14.9
+ },
+ "path": "art/audio/music/mus-ch2-lighthouse.ogg"
+}

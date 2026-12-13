@@ -1,0 +1,29 @@
+{
+ "file": "mus-ending-ch2.ogg",
+ "vorbisQ": 5.5,
+ "bytes": 678195,
+ "seconds": 42.0,
+ "samples": 1852200,
+ "srcSamples": 1852200,
+ "kbps": 129.2,
+ "lufs": -20.0,
+ "lra": 5.0,
+ "truePeakDb": -5.18,
+ "limiter": {
+  "maxGrDb": 0.0,
+  "grSeconds": 0.0
+ },
+ "oneshot": true,
+ "headTail": {
+  "firstSampleAbs": 0.0,
+  "first10msDb": -116.7,
+  "last1sDb": -240.0,
+  "lastSampleAbs": 0.0
+ },
+ "shortTermLufs": {
+  "p50": -20.2,
+  "p90": -17.9,
+  "max": -17.3
+ },
+ "path": "art/audio/music/mus-ending-ch2.ogg"
+}

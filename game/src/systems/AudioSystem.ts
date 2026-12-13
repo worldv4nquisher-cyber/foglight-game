@@ -1,4 +1,5 @@
 import { gameplay } from '@/config/gameplay';
+import { crossfadeMusic, prepareMusicLoop } from './audio/musicEnvelope';
 
 /**
  * 036 音乐混音（art/audio/README.md、art/audio/music/README.md 实测响度）：
@@ -31,7 +32,7 @@ export interface MusicOptions {
   /** 默认 true：整文件循环（033：循环点 = 整个文件，不设 loopStart / loopEnd） */
   loop?: boolean;
   /**
-   * 交叉淡化时长（s）：有旧曲时旧曲线性淡出、新曲从 0 淡入，时长相同；没有旧曲时新曲直接满音量起播（033：不加淡入）。
+   * 交叉淡化时长（s）：有旧曲时两曲等功率交叉淡化；没有旧曲时由 fadeIn 决定。
    * 默认 0 = 硬切。
    */
   crossfade?: number;
@@ -332,7 +333,7 @@ export class AudioSystem {
   /**
    * 播放背景音乐（走 music 总线，−16 dB 基准，见 MUSIC_BUS_DB）。默认整文件循环。
    * 自动播放限制：context 还没被用户手势解锁（suspended）时照常排程、不报错，第一次交互 resume 后从头开始响。
-   * crossfade > 0 且有旧曲：旧曲从当前音量线性淡到 0 后停止，新曲同时从 0 淡到 1。
+   * crossfade > 0 且有旧曲：按等功率曲线过渡，旧曲降到 0 后停止。
    * 返回 false = 没有 context 或同一首已在播。
    */
   playMusic(buffer: AudioBuffer, opts: MusicOptions = {}): boolean {
@@ -350,6 +351,7 @@ export class AudioSystem {
     let offset = Math.max(0, opts.offset ?? 0);
     if (loop && duration > 0) offset %= duration;
     else if (offset >= duration) return false; // 不循环的曲子已经放过头了：不起播
+    if (loop) prepareMusicLoop(buffer);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = loop;
@@ -357,7 +359,8 @@ export class AudioSystem {
     const level = Math.max(0, opts.gain ?? 1);
     if (fade > 0) {
       gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(level, now + fade);
+      if (prev && !split) crossfadeMusic(gain.gain, level, now, fade, true);
+      else gain.gain.linearRampToValueAtTime(level, now + fade);
     } else gain.gain.setValueAtTime(level, now);
     src.connect(gain).connect(this.musicGain);
     if (offset > 0) src.start(now, offset);
@@ -379,7 +382,7 @@ export class AudioSystem {
         this.logMusic({ op: 'end', key: null, from: key, at: ctx.currentTime, fade: 0, loop: false, ctxState: ctx.state });
       };
     }
-    if (prev) this.releaseMusic(prev, prevFade);
+    if (prev) this.releaseMusic(prev, prevFade, !split, now);
     this.logMusic({
       op: 'play',
       key,
@@ -401,6 +404,7 @@ export class AudioSystem {
 
   private startLayer(v: MusicVoice, l: MusicLayerOptions, when: number, offset: number): MusicLayer {
     const ctx = this.context!;
+    if (v.source.loop) prepareMusicLoop(l.buffer);
     const src = ctx.createBufferSource();
     src.buffer = l.buffer;
     src.loop = v.source.loop;
@@ -467,15 +471,16 @@ export class AudioSystem {
     this.logMusic({ op: 'stop', key: null, from: prev.key, at: this.context.currentTime, fade, loop: false, ctxState: this.context.state });
   }
 
-  private releaseMusic(v: MusicVoice, fade: number): void {
+  private releaseMusic(v: MusicVoice, fade: number, crossfade = false, at?: number): void {
     const ctx = this.context;
     if (!ctx) return;
-    const now = ctx.currentTime;
+    const now = at ?? ctx.currentTime;
     const p = v.gain.gain;
     const cur = p.value;
     p.cancelScheduledValues(now);
     p.setValueAtTime(cur, now);
-    if (fade > 0) p.linearRampToValueAtTime(0, now + fade);
+    if (fade > 0 && crossfade) crossfadeMusic(p, cur, now, fade, false);
+    else if (fade > 0) p.linearRampToValueAtTime(0, now + fade);
     else p.setValueAtTime(0, now);
     v.source.onended = () => {
       v.source.disconnect();

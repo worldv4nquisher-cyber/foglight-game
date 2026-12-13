@@ -3,7 +3,8 @@
 需求单：docs/tasks/v0.1-033-music.md；GDD §13（极简、留白；钢琴 + 大提琴 + 氛围 pad；点灯是唯一音乐高点）。
 本 README 由 `audio/source/music/gen_docs.py` 从 `audio/source/music/renders/*.json` 生成，数字均为**解码后的 ogg 实测**。
 
-- **格式**：Ogg Vorbis 立体声 44.1 kHz，128–160 kbps（Vorbis 是 VBR，`master.py` 自动挑能落进这个区间的最低质量档）。正式曲目合计 13.62 MB（上限 20 MB；样张不计）。
+- **格式**：Ogg Vorbis 立体声 44.1 kHz，128–160 kbps。正式曲目共 28.34 MB：033 主菜单与第一章 13.62 MB（上限 20 MB；样张不计），二、三章另 14.72 MB（按场景首帧后懒加载）。
+- **过渡**：菜单与场景曲用 2 s 等功率交叉淡化。运行时只在解码后循环接缝两侧各约 0.18 ms 插值，不改变总采样数。二、三章进塔预取各自结尾曲，点灯起播；晚到按音频时钟补位，37.5 s 起不再补播，41 s 静音，42 s 结束。跳过用 0.75 s 淡出。
 - **路径**：`art/audio/music/<名字>.ogg`，manifest URL `assets/art/audio/music/<名字>.ogg`；样张放在 `art/audio/music/preview/`，不进 manifest。
 - **响度**：音乐统一 −20 LUFS（integrated），真峰值 ≤ −1 dBTP。稀疏曲峰值因数高，`master.py` 用了环形前视限幅，最大压缩见 report.json（菜单 0.32 dB、S1 0.24 dB，S2、S3 两层、结尾曲为 0）。036 混音时再压到比环境音低 12 dB。
 - **循环**：除结尾曲（不循环，见下）外，曲子都在**环形时间轴**上构造（音符尾音、混响用 L 点循环卷积、滤波、潮汐起伏都按整圈取模），首尾天然相接，没有淡入淡出。循环点就是整个文件（0 → 样本总数），`AudioSystem.playMusic` 的 `loop = true` 可以直接用。接缝按 032 的同一口径检查（解码后的二阶差分台阶 vs 近邻 0.1 s），并且和全曲样本台阶的 99.9 百分位比较，接缝不比曲内普通样本突出。
@@ -17,6 +18,14 @@
 | `art/audio/music/mus-s3-lighthouse.ogg` | 交付（底层） | 2:30.0（6615000 样本） | 2.42 MB | 128.9 | -20.0 | 4.8 | -5.2 | -20.3 / -16.7 | 0–6615000（整文件）<br>接缝 -52.9 dBFS（近邻 -58.3，源 -72.9）✓ | S3 灯塔内部：进入场景 `playMusic`（整文件 loop），单独播放即成立；和上层同时、同一时刻起播（见下「S3 分层」） |
 | `art/audio/music/mus-s3-lighthouse-upper.ogg` | 交付（紧张层） | 2:30.0（6615000 样本） | 2.48 MB | 132.4 | -21.0 | 3.9 | -5.49 | -21.4 / -17.4 | 0–6615000（整文件）<br>接缝 -51.2 dBFS（近邻 -50.0，源 -55.3）✓ | S3 紧张层：与底层**同时起播、样本对齐**（同一 AudioContext 时刻 start，同为 loop），初始增益 0；036 按玩家高度把增益 0 → 1 线性淡入。不要单独起播或中途 seek |
 | `art/audio/music/mus-ending-ch1.ogg` | 交付（不循环） | 1:47.0（4718700 样本） | 1.84 MB | 137.6 | -20.0 | 9.9 | -2.62 | -21.5 / -12.9 | 不循环（单次）<br>首样本 0.0，末 1 s -240.0 dBFS ✓ | 第一章结尾演出：035 在 `lighthouse:ignited`（拉杆到底那一帧）起播，**单次、loop = false**，文件 0 s = 点燃；不要和场景曲叠，场景曲在点燃时淡出。卡点见下「结尾曲卡点」 |
+| `art/audio/music/mus-ch2-harbour.ogg` | 交付 | 2:00.0（5292000 样本） | 1.93 MB | 128.8 | -19.9 | 6.3 | -4.89 | -20.3 / -16.5 | 0–5292000（整文件）<br>接缝 -50.3 dBFS（近邻 -75.3，源 -83.4）✓ | 裂湾村 · 鱼港 |
+| `art/audio/music/mus-ch2-mirror-alley.ogg` | 交付 | 2:00.0（5292000 样本） | 1.93 MB | 128.6 | -20.0 | 9.0 | -3.04 | -21.0 / -15.2 | 0–5292000（整文件）<br>接缝 -51.4 dBFS（近邻 -74.6，源 -78.6）✓ | 裂湾村 · 镜巷 |
+| `art/audio/music/mus-ch2-lighthouse.ogg` | 交付 | 2:24.0（6350400 样本） | 2.32 MB | 128.9 | -19.9 | 8.4 | -4.71 | -20.8 / -14.9 | 0–6350400（整文件）<br>接缝 -45.8 dBFS（近邻 -78.7，源 -92.3）✓ | 裂湾村 · 礁柱灯塔 |
+| `art/audio/music/mus-ending-ch2.ogg` | 交付（不循环） | 0:42.0（1852200 样本） | 0.68 MB | 129.2 | -20.0 | 5.0 | -5.18 | -20.2 / -17.3 | 不循环（单次）<br>首样本 0.0，末 1 s -240.0 dBFS ✓ | 裂湾村 · 点灯 |
+| `art/audio/music/mus-ch3-nave.ogg` | 交付 | 2:40.0（7056000 样本） | 2.83 MB | 141.5 | -19.9 | 8.2 | -4.07 | -20.6 / -15.2 | 0–7056000（整文件）<br>接缝 -57.5 dBFS（近邻 -73.6，源 -85.8）✓ | 沉钟屿 · 半沉礼拜堂 |
+| `art/audio/music/mus-ch3-terrace.ogg` | 交付 | 2:00.0（5292000 样本） | 1.96 MB | 130.9 | -20.0 | 8.5 | -3.76 | -20.7 / -14.8 | 0–5292000（整文件）<br>接缝 -66.4 dBFS（近邻 -67.8，源 -77.2）✓ | 沉钟屿 · 露台 |
+| `art/audio/music/mus-ch3-bell-tower.ogg` | 交付 | 2:24.0（6350400 样本） | 2.36 MB | 131.1 | -20.0 | 9.3 | -4.2 | -20.3 / -15.0 | 0–6350400（整文件）<br>接缝 -66.4 dBFS（近邻 -80.1，源 -90.4）✓ | 沉钟屿 · 沉钟灯塔 |
+| `art/audio/music/mus-ending-ch3.ogg` | 交付（不循环） | 0:42.0（1852200 样本） | 0.71 MB | 135.1 | -19.9 | 11.1 | -4.69 | -20.2 / -15.7 | 不循环（单次）<br>首样本 0.0，末 1 s -240.0 dBFS ✓ | 沉钟屿 · 点灯 |
 
 ## 内容
 
@@ -26,6 +35,14 @@
 - **mus-s3-lighthouse**（`audio/source/music/score_s3_lighthouse.py`）：40 bpm，25 小节（每段 5 小节 × 5 段，一圈 150 s）。不用主题动机（动机做成 `MOTIF` 参数，默认 None）。低音提琴长音 D2 → D2 → C2 → Bb1 → A1 下行，pad 暗色和弦 Dm → Eb/D → Cm → Bb → A(b9)（每 30 s 一换，最后一段属和弦回到 Dm 首段，循环成立），大提琴组揉弦长音每段一次；钢琴在段首敲一记低八度「塔钟」，段中一个中音区单音。pad / 低音按 5 圈/循环 ±1–2 dB 缓慢起伏。整体偏暗（2 kHz 以上能量约 −35 dB），石塔内部的闷。短时响度最大值只比中位数高约 3.6 LU。
 - **mus-s3-lighthouse-upper**（`audio/source/music/score_s3_lighthouse_upper.py`）：与底层同拍同长（150 s，6,615,000 样本），和声跟着底层每段的和弦走，但叠出不协和：大提琴组震音（trem）奏每段和弦根音上的三全音对，高音区 pad 是小二度对（G#5/A5 一类，带 300 Hz 高通），钢琴每拍一下高音脉冲（交替三全音的两个音，pp，第一拍稍重），像钟表 / 灯机的机械滴答。大提琴与 pad 按 10 圈/循环 ±2.5–3 dB 起伏。不用主题动机。能量集中在 120 Hz–2 kHz，低频很少，叠加后不会把低音糊住。
 - **mus-ending-ch1**（`audio/source/music/score_ending_ch1.py`）：**不循环**（线性时间轴、线性混响，开头从静音起、结尾余弦淡出到静音）。与菜单同调同速同配器：D 小调 54 bpm，钢琴 + 大提琴组 + pad。0:00 点燃进入；0:14 雾散开时「灯语」**完整出现一次** A3 → D4 → F4 → E4（E 压在属和弦 A 上）→ 0:21.8 **解决到 D4**——全章唯一的音乐高点（pad 打开、大提琴组八度 D3+D4 长线 D → C → Bb 下行）；之后回落；0:50「那边没有亮。」只剩大提琴组一个孤独长音 A3；1:06 写日志时只回声前两音 A–D；1:28 落到 D 小三和弦（无九音），最后一个旋律音钢琴 D4（1:29.1），1:35 起淡出，1:46 静音。音符时间全由 `CUES` 参数算出，035 时间点变了改 CUES 重渲染即可。
+- **mus-ch2-harbour**（`audio/source/music/score_ch2_harbour.py`）：「泊绳」低音五度轻摇，右手钢琴错后半拍，中段以后只余半句。
+- **mus-ch2-mirror-alley**（`audio/source/music/score_ch2_mirror_alley.py`）：「折光」钢琴在高低音区互为倒影，回声逐次减弱，给机关声让位。
+- **mus-ch2-lighthouse**（`audio/source/music/score_ch2_lighthouse.py`）：「双束」两条平行下行的光，低弦踏板上折回的高音。
+- **mus-ending-ch2**（`audio/source/music/score_ending_ch2.py`）：「回灯」3.5 s 光束出塔，11.5 s 四面檐镜依次接力，20.5 s 归岸岛回灯，29.5 s 拉远。
+- **mus-ch3-nave**（`audio/source/music/score_ch3_nave.py`）：「水下诗班」空五度下的低弦，低通钢琴只留下远处钟声般的长尾。
+- **mus-ch3-terrace**（`audio/source/music/score_ch3_terrace.py`）：「风中的窗」转到相对大调，五声音列向上飘散。
+- **mus-ch3-bell-tower**（`audio/source/music/score_ch3_bell_tower.py`）：「悬重」钟摆从低八度传到高八度，小二度慢慢收拢到空五度。
+- **mus-ending-ch3**（`audio/source/music/score_ending_ch3.py`）：「三盏灯」开头为雾钟留白，3.5 s 礼拜堂浮现，14 s 三灯连成弧，22.5 s 转向浮冰，32 s 拉远。
 
 ## 来源 / 授权
 
@@ -40,8 +57,10 @@
 git clone --filter=blob:none --sparse https://github.com/sgossner/VSCO-2-CE vsco2ce && cd vsco2ce && git checkout 440300901dfe9275fd84e0b7763af1f8443ae62e
 git sparse-checkout set "Keys/Upright Piano" "Strings/Cello Section" "Strings/Solo Contrabass"
 export VSCO_ROOT=$PWD
+cd -
 python3 audio/source/music/gen_music.py mus-s1-ebb-shore /tmp/s1            # 渲染（结尾曲：master.py 加 --oneshot）：混音 .npy + 4–5 条 24-bit FLAC 分轨 + render.json
 python3 audio/source/music/master.py /tmp/s1/mus-s1-ebb-shore.mix.npy art/audio/music/mus-s1-ebb-shore.ogg   # 母带 + 编码 + 解码实测
+# 二、三章母带另加 --ceiling -2.2。将 render.json 和 report.json 放回 audio/source/music/renders/。
 python3 audio/source/music/gen_docs.py                                         # 本 README、docs/audio-credits.md、CREDITS 摘要
 ```
 

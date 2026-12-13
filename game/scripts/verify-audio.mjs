@@ -18,7 +18,10 @@ import { bindPuzzleSfx, DIAL_GROUPS, MIRROR_FINE_MIN_SEC } from '@/systems/audio
 import { BeamHum, PushLoop, BEAM_HUM_ID, LENS_ROTATE_ID, LENS_ROTATE_DELAY_SEC } from '@/systems/audio/loops';
 import { BellWindTimer, BELL_WIND_INTERVAL } from '@/systems/audio/bellWind';
 import { MUSIC_XFADE_SEC, MUSIC_BUS_DB, MUSIC_BUS_GAIN, MUSIC_FILE_LUFS, AMBIENCE_FILE_LUFS } from '@/systems/AudioSystem';
-import { switchMusic, switchMusicLazy, switchLayeredMusicLazy, musicTrackGain } from '@/systems/audio/music';
+import { bindChapterMusic, switchMusic, switchMusicLazy, switchLayeredMusicLazy, musicTrackGain } from '@/systems/audio/music';
+import { CutsceneClock } from '@/systems/cutscene/CutsceneClock';
+import { CH2_ENDING_T } from '@/content/cutscenes/ch2Ending';
+import { CH3_ENDING_T } from '@/content/cutscenes/ch3Ending';
 import { s3UpperLayerGain, S3_MUSIC_BASE, S3_MUSIC_UPPER, S3_UPPER_Y0, S3_UPPER_Y1 } from '@/levels/s3/music';
 import { S3, toWorld, toLocal } from '@/levels/s3/layout';
 import { MUSIC_LAYER_LEAD_SEC, MUSIC_LAYER_RAMP_SEC } from '@/systems/AudioSystem';
@@ -1140,18 +1143,139 @@ test('1031 S3 上层增益 = f(玩家高度)：塔内楼梯底 y 0.2 → 0、灯
   assert.ok(Math.abs(s3UpperLayerGain(toLocal(w)) - 0.5) < 1e-9);
 });
 
-test('1031 体积：6 首配乐全部登记；只有 mus-menu 随 menu 组预加载，其余 5 首都是进场后懒加载（不进首场景包 / 首次进 S1 总下载）；size 单列配乐合计', () => {
+test('三章配乐全部登记；只有 mus-menu 随 menu 组预加载，其余进场后懒加载；size 单列配乐合计', () => {
   const mus = manifest.filter((e) => e.type === 'audio' && e.key.startsWith('mus-'));
-  assert.deepEqual(mus.map((e) => e.key).sort(), ['mus-ending-ch1', 'mus-menu', 'mus-s1-ebb-shore', 'mus-s2-keeper-house', 'mus-s3-lighthouse', 'mus-s3-lighthouse-upper']);
+  const groups = {
+    'mus-menu': 'menu', 'mus-s1-ebb-shore': 's1', 'mus-s2-keeper-house': 's2', 'mus-ending-ch1': 's3', 'mus-s3-lighthouse': 's3', 'mus-s3-lighthouse-upper': 's3',
+    'mus-ch2-harbour': 'ch2-s1', 'mus-ch2-mirror-alley': 'ch2-s2', 'mus-ch2-lighthouse': 'ch2-s3', 'mus-ending-ch2': 'ch2-s3',
+    'mus-ch3-nave': 'ch3-s1', 'mus-ch3-terrace': 'ch3-s2', 'mus-ch3-bell-tower': 'ch3-s3', 'mus-ending-ch3': 'ch3-s3',
+  };
+  assert.deepEqual(mus.map((e) => e.key).sort(), Object.keys(groups).sort());
   assert.deepEqual(mus.filter((e) => !sizeBucket(e).lazyAfterEntry).map((e) => e.key), ['mus-menu']);
   assert.ok(!mus.some((e) => e.group === 'common'), '配乐不进 common');
-  assert.deepEqual(Object.fromEntries(mus.map((e) => [e.key, e.group])), { 'mus-menu': 'menu', 'mus-s1-ebb-shore': 's1', 'mus-s2-keeper-house': 's2', 'mus-ending-ch1': 's3', 'mus-s3-lighthouse': 's3', 'mus-s3-lighthouse-upper': 's3' });
+  assert.deepEqual(Object.fromEntries(mus.map((e) => [e.key, e.group])), groups);
+  for (const e of mus) {
+    assert.equal(e.url, 'assets/art/audio/music/' + e.key + '.ogg');
+    if (e.key.startsWith('mus-ch')) assert.equal(LEVELS[e.group].music, e.key);
+  }
   const size = readFileSync(new URL('./check-size.mjs', import.meta.url), 'utf8');
   assert.ok(size.includes('配乐 mus-* 合计'));
   if (existsSync(new URL('../../art/audio/music/mus-ending-ch1.ogg', import.meta.url))) {
-    const bytes = { 'mus-menu': 1779931, 'mus-s1-ebb-shore': 2526324, 'mus-s2-keeper-house': 2577617, 'mus-s3-lighthouse': 2416936, 'mus-s3-lighthouse-upper': 2482648, 'mus-ending-ch1': 1839809 };
+    const bytes = {
+      'mus-menu': 1779931, 'mus-s1-ebb-shore': 2526324, 'mus-s2-keeper-house': 2577617, 'mus-s3-lighthouse': 2416936, 'mus-s3-lighthouse-upper': 2482648, 'mus-ending-ch1': 1839809,
+      'mus-ch2-harbour': 1931426, 'mus-ch2-mirror-alley': 1928460, 'mus-ch2-lighthouse': 2320247, 'mus-ending-ch2': 678195,
+      'mus-ch3-nave': 2829354, 'mus-ch3-terrace': 1963315, 'mus-ch3-bell-tower': 2358993, 'mus-ending-ch3': 709234,
+    };
     for (const [k, b] of Object.entries(bytes)) assert.equal(statSync(new URL(`../../art/audio/music/${k}.ogg`, import.meta.url)).size, b, k + ' 交付字节数');
   }
+});
+
+test('跨场景等功率交叉淡化，循环接缝平滑且不改变长度或中段', () => {
+  const ctx = new FakeContext();
+  const audio = new AudioSystem(ctx);
+  const samples = new Float32Array(100).fill(0.2, 50);
+  const buf = { duration: 100 / 44100, sampleRate: 44100, length: 100, numberOfChannels: 1, getChannelData: () => samples };
+  audio.playMusic(buf, { key: 'old' });
+  assert.ok(Math.abs(samples.at(-1) - samples[0]) < 0.02);
+  assert.deepEqual(samples.slice(10, 90), new Float32Array(80).fill(0.2, 40));
+  assert.equal(samples.length, 100);
+  audio.playMusic(buf, { key: 'new', crossfade: 2 });
+  const [out, into] = ctx.sources.map((s) => s.out[0].gain.events.filter(([kind]) => kind === 'ramp'));
+  assert.equal(out.at(-1)[1], 0);
+  assert.equal(into.at(-1)[1], 1);
+  assert.ok(out.some(([, v, t]) => t === 1 && Math.abs(v - Math.SQRT1_2) < 1e-6));
+  out.forEach(([, v, t], i) => {
+    assert.equal(t, into[i][2]);
+    assert.ok(Math.abs(v ** 2 + into[i][1] ** 2 - 1) < 1e-6);
+  });
+});
+
+test('二、三章六个场景：首帧后才从上首过渡到本场循环曲，离场后解码不再起播', async () => {
+  const audio = new AudioSystem(new FakeContext());
+  const events = new EventBus();
+  const requested = [];
+  const assets = { loadAudio: async (key) => { requested.push(key); return { duration: 120 }; } };
+  for (const level of Object.values(LEVELS).filter((l) => l.id.startsWith('ch'))) {
+    const count = requested.length;
+    const off = bindChapterMusic({ audio, events, assets }, level.id);
+    assert.equal(requested.length, count);
+    events.emit('scene:firstFrame', 0);
+    events.emit('scene:firstFrame', 1);
+    await Promise.resolve();
+    assert.equal(requested.length, count + 1);
+    assert.equal(audio.musicKey, level.music);
+    assert.equal(audio.musicLog.at(-1).loop, true);
+    off();
+  }
+  const off = bindChapterMusic({ audio, events, assets }, 'ch2-s1');
+  events.emit('scene:firstFrame', 0);
+  off();
+  await Promise.resolve();
+  assert.equal(audio.musicKey, LEVELS['ch3-s3'].music);
+});
+
+test('两章点灯：首帧预取、按音频时钟补位、场景曲晚到不覆盖、跳过淡出、黑场不再起播', async () => {
+  for (const [ch, timeline] of [['ch2', CH2_ENDING_T], ['ch3', CH3_ENDING_T]]) {
+    const ctx = new FakeContext();
+    const audio = new AudioSystem(ctx);
+    const events = new EventBus();
+    const pending = new Map();
+    const loadAudio = (key) => new Promise((resolve) => pending.set(key, resolve));
+    const key = 'mus-ending-' + ch;
+    const track = { key, fadeOut: timeline.fadeOut };
+    const ending = new EndingMusic(audio, null, loadAudio, () => true, track);
+    const id = ch + '-s3';
+    const off = bindChapterMusic({ audio, events, assets: { loadAudio } }, id, ending);
+    assert.equal(pending.size, 0);
+    events.emit('scene:firstFrame', 0);
+    await Promise.resolve();
+    assert.deepEqual([...pending.keys()], [LEVELS[id].music, key]);
+    const clock = new CutsceneClock({ audio: () => ending.position, paused: () => false, now: () => ctx.currentTime * 1000 });
+    ctx.currentTime = 100;
+    clock.startFallback();
+    ending.onIgnited();
+    assert.equal(clock.tick(), 0);
+    ctx.currentTime += 3.5;
+    pending.get(key)({ duration: timeline.end });
+    await ending.prefetch();
+    pending.get(LEVELS[id].music)({ duration: 144 });
+    await Promise.resolve();
+    assert.equal(audio.musicKey, key);
+    assert.equal(ctx.sources[0].offset, 3.5);
+    assert.equal(ctx.sources[0].loop, false);
+    assert.equal(clock.tick(), 3.5);
+    assert.equal(clock.source, 'audio');
+    ending.skip();
+    assert.equal(ctx.sources[0].stopped, ctx.currentTime + ENDING_SKIP_FADE_SEC);
+    off();
+    for (const skip of [true, false]) {
+      const late = new EndingMusic(audio, null, async () => ({ duration: timeline.end }), () => true, track);
+      late.onIgnited();
+      if (skip) late.skip();
+      else ctx.currentTime += timeline.fadeOut;
+      await late.prefetch();
+      assert.equal(late.result, skip ? 'skipped' : 'too-late');
+      assert.equal(audio.musicKey, null);
+    }
+  }
+});
+
+test('离场再进入：旧解码不会覆盖新缓存或取消新请求', async () => {
+  const pending = [];
+  const cache = new LazyAudioCache({
+    lookup: () => ({ url: 'music.ogg' }),
+    load: () => new Promise((resolve) => pending.push(resolve)),
+  });
+  const first = cache.load('scene');
+  cache.delete('scene');
+  const next = cache.load('scene');
+  pending[0]('old');
+  assert.equal(await first, null);
+  assert.equal(cache.get('scene'), undefined);
+  assert.equal(cache.load('scene'), next);
+  pending[1]('new');
+  assert.equal(await next, 'new');
+  assert.equal(cache.get('scene'), 'new');
 });
 
 test('033 改 LazyAudioCache：并发共享一次下载；404 → null 不抛、记缺失、下次重试；超时 → null、迟到的结果丢掉；?art=0 / 没登记不发请求', async () => {

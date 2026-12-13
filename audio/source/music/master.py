@@ -48,8 +48,9 @@ for q in ([a.q] if a.q is not None else [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9]):  #
     kb = os.path.getsize(a.out) * 8 / dur / 1000
     if kb >= lo: break
 if not lo <= kb <= hi: print(f'warning: {kb:.1f} kbps 不在 {a.kbps}')
-dec = os.path.join(os.path.dirname(tmpwav), 'd.wav'); subprocess.run(['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', a.out, dec], check=True)
-y, _ = sf.read(dec)
+# libsndfile 按 Ogg 末页的 granule position 截断；部分 ffmpeg 版本会把末包填充也计入接缝。
+y, _ = sf.read(a.out)
+if len(y) != len(x): raise SystemExit('Vorbis 解码样本数与源不符')
 I2, lra2 = lufs(y)
 rep = dict(file=os.path.basename(a.out), vorbisQ=q, bytes=os.path.getsize(a.out), seconds=round(len(y) / M.SR, 3), samples=len(y), srcSamples=len(x),
            kbps=round(os.path.getsize(a.out) * 8 / (len(y) / M.SR) / 1000, 1), lufs=I2, lra=lra2, truePeakDb=round(M.true_peak_db(y), 2), limiter=lim,

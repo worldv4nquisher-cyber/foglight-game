@@ -48,6 +48,8 @@ export class LazyAudioCache<T> {
 
   delete(key: string): void {
     this.done.delete(key);
+    // 离场时解码可能还未完成；迟到的旧请求不能把已卸载的音频重新放回缓存。
+    this.inflight.delete(key);
   }
 
   load(key: string): Promise<T | null> {
@@ -64,7 +66,7 @@ export class LazyAudioCache<T> {
       const fail = (err: unknown): void => {
         if (settled) return;
         settled = true;
-        this.deps.onFailed?.(key, entry.url, err);
+        if (this.inflight.get(key) === p) this.deps.onFailed?.(key, entry.url, err);
         resolve(null);
       };
       const timer = this.deps.timeoutMs > 0 ? setT(() => fail(new LazyAudioTimeout(entry.url, this.deps.timeoutMs)), this.deps.timeoutMs) : null;
@@ -73,6 +75,7 @@ export class LazyAudioCache<T> {
           if (settled) return;
           settled = true;
           if (timer !== null) clearT(timer);
+          if (this.inflight.get(key) !== p) return resolve(null);
           this.done.set(key, v);
           this.deps.onLoaded?.(key, v);
           resolve(v);
@@ -82,7 +85,9 @@ export class LazyAudioCache<T> {
           fail(err);
         },
       );
-    }).finally(() => this.inflight.delete(key));
+    }).finally(() => {
+      if (this.inflight.get(key) === p) this.inflight.delete(key);
+    });
     this.inflight.set(key, p);
     return p;
   }

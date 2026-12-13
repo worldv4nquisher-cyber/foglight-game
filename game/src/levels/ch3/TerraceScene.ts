@@ -8,7 +8,7 @@ import { EntityManager } from '@/entities/EntityManager';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
-import { switchMusic } from '@/systems/audio/music';
+import { bindChapterMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
 import { buildChapelIsland } from './chapel';
@@ -98,6 +98,7 @@ export class TerraceScene extends BaseScene {
   }
 
   override async enter(): Promise<void> {
+    if (!this.shot) this.cleanups.push(bindChapterMusic(this.game, 'ch3-s2'));
     await this.game.assets.loadEntries(TERRACE_ART_ENTRIES);
 
     const a = this.atmosphere;
@@ -142,7 +143,6 @@ export class TerraceScene extends BaseScene {
     };
 
     if (!this.shot) {
-      switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
       for (const [key, vol] of AMBIENT) {
         if (!this.game.assets.has(key)) continue;
         const buffer = this.game.assets.getAudio(key);

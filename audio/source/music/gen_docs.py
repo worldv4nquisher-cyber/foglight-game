@@ -39,11 +39,27 @@ TRACKS = {  # 顺序 = 表格顺序；desc / use 手写，数字全部来自 rep
         score='score_ending_ch1.py'),
 }
 
+CHAPTER_TRACKS = {
+    'mus-ch2-harbour': ('裂湾村 · 鱼港', '「泊绳」低音五度轻摇，右手钢琴错后半拍，中段以后只余半句。'),
+    'mus-ch2-mirror-alley': ('裂湾村 · 镜巷', '「折光」钢琴在高低音区互为倒影，回声逐次减弱，给机关声让位。'),
+    'mus-ch2-lighthouse': ('裂湾村 · 礁柱灯塔', '「双束」两条平行下行的光，低弦踏板上折回的高音。'),
+    'mus-ending-ch2': ('裂湾村 · 点灯', '「回灯」3.5 s 光束出塔，11.5 s 四面檐镜依次接力，20.5 s 归岸岛回灯，29.5 s 拉远。'),
+    'mus-ch3-nave': ('沉钟屿 · 半沉礼拜堂', '「水下诗班」空五度下的低弦，低通钢琴只留下远处钟声般的长尾。'),
+    'mus-ch3-terrace': ('沉钟屿 · 露台', '「风中的窗」转到相对大调，五声音列向上飘散。'),
+    'mus-ch3-bell-tower': ('沉钟屿 · 沉钟灯塔', '「悬重」钟摆从低八度传到高八度，小二度慢慢收拢到空五度。'),
+    'mus-ending-ch3': ('沉钟屿 · 点灯', '「三盏灯」开头为雾钟留白，3.5 s 礼拜堂浮现，14 s 三灯连成弧，22.5 s 转向浮冰，32 s 拉远。'),
+}
+for key, (scene, desc) in CHAPTER_TRACKS.items():
+    ending = key.startswith('mus-ending-')
+    TRACKS[key] = dict(status='交付（不循环）' if ending else '交付', use=scene,
+                       desc=desc, score='score_' + key[4:].replace('-', '_') + '.py')
+
 def rel(p): return os.path.relpath(p, ROOT)
 
 rep = {k: json.load(open(os.path.join(HERE, 'renders', k + '.report.json'))) for k in TRACKS}
 ren = {k: json.load(open(os.path.join(HERE, 'renders', k + '.render.json'))) for k in TRACKS}
 tot = sum(r['bytes'] for k, r in rep.items() if 'preview' not in k)
+extra = sum(rep[k]['bytes'] for k in CHAPTER_TRACKS)
 
 def mmss(s): return f'{int(s // 60)}:{s % 60:04.1f}'
 
@@ -58,7 +74,8 @@ readme = f"""# art/audio/music — v0.1-033 配乐
 需求单：docs/tasks/v0.1-033-music.md；GDD §13（极简、留白；钢琴 + 大提琴 + 氛围 pad；点灯是唯一音乐高点）。
 本 README 由 `audio/source/music/gen_docs.py` 从 `audio/source/music/renders/*.json` 生成，数字均为**解码后的 ogg 实测**。
 
-- **格式**：Ogg Vorbis 立体声 44.1 kHz，128–160 kbps（Vorbis 是 VBR，`master.py` 自动挑能落进这个区间的最低质量档）。正式曲目合计 {tot / 1e6:.2f} MB（上限 20 MB；样张不计）。
+- **格式**：Ogg Vorbis 立体声 44.1 kHz，128–160 kbps。正式曲目共 {tot / 1e6:.2f} MB：033 主菜单与第一章 {(tot - extra) / 1e6:.2f} MB（上限 20 MB；样张不计），二、三章另 {extra / 1e6:.2f} MB（按场景首帧后懒加载）。
+- **过渡**：菜单与场景曲用 2 s 等功率交叉淡化。运行时只在解码后循环接缝两侧各约 0.18 ms 插值，不改变总采样数。二、三章进塔预取各自结尾曲，点灯起播；晚到按音频时钟补位，37.5 s 起不再补播，41 s 静音，42 s 结束。跳过用 0.75 s 淡出。
 - **路径**：`art/audio/music/<名字>.ogg`，manifest URL `assets/art/audio/music/<名字>.ogg`；样张放在 `art/audio/music/preview/`，不进 manifest。
 - **响度**：音乐统一 −20 LUFS（integrated），真峰值 ≤ −1 dBTP。稀疏曲峰值因数高，`master.py` 用了环形前视限幅，最大压缩见 report.json（菜单 0.32 dB、S1 0.24 dB，S2、S3 两层、结尾曲为 0）。036 混音时再压到比环境音低 12 dB。
 - **循环**：除结尾曲（不循环，见下）外，曲子都在**环形时间轴**上构造（音符尾音、混响用 L 点循环卷积、滤波、潮汐起伏都按整圈取模），首尾天然相接，没有淡入淡出。循环点就是整个文件（0 → 样本总数），`AudioSystem.playMusic` 的 `loop = true` 可以直接用。接缝按 032 的同一口径检查（解码后的二阶差分台阶 vs 近邻 0.1 s），并且和全曲样本台阶的 99.9 百分位比较，接缝不比曲内普通样本突出。
@@ -81,8 +98,10 @@ readme = f"""# art/audio/music — v0.1-033 配乐
 git clone --filter=blob:none --sparse {M.VSCO_URL} vsco2ce && cd vsco2ce && git checkout {M.VSCO_COMMIT}
 git sparse-checkout set "Keys/Upright Piano" "Strings/Cello Section" "Strings/Solo Contrabass"
 export VSCO_ROOT=$PWD
+cd -
 python3 audio/source/music/gen_music.py mus-s1-ebb-shore /tmp/s1            # 渲染（结尾曲：master.py 加 --oneshot）：混音 .npy + 4–5 条 24-bit FLAC 分轨 + render.json
 python3 audio/source/music/master.py /tmp/s1/mus-s1-ebb-shore.mix.npy art/audio/music/mus-s1-ebb-shore.ogg   # 母带 + 编码 + 解码实测
+# 二、三章母带另加 --ceiling -2.2。将 render.json 和 report.json 放回 audio/source/music/renders/。
 python3 audio/source/music/gen_docs.py                                         # 本 README、docs/audio-credits.md、CREDITS 摘要
 ```
 

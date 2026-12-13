@@ -8,7 +8,7 @@ import { EntityManager } from '@/entities/EntityManager';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
-import { switchMusic } from '@/systems/audio/music';
+import { bindChapterMusic } from '@/systems/audio/music';
 import { v } from './geometry';
 import { STAGES, VIEWS, type Point, type Travel } from './layout';
 import { MirrorAlleyArt, RELAY_BOARD } from './mirrorAlleyArt';
@@ -71,6 +71,7 @@ export class MirrorAlleyScene extends BaseScene {
   }
 
   override async enter(): Promise<void> {
+    if (!this.shot) this.cleanups.push(bindChapterMusic(this.game, 'ch2-s2'));
     if (!this.shot) await this.game.assets.loadEntries(assets);
     this.rig = createPlayer(this.game, this.physics, v(this.spawn), () => this.follow.moveYaw);
     this.follow.target = this.rig.entity.object3D;
@@ -92,7 +93,6 @@ export class MirrorAlleyScene extends BaseScene {
     this.game.ui.hud.el.classList.add('ch2-mirror-hud');
     this.game.ui.hud.setLocation(t('ch2.loc.s2'));
     if (!this.shot) {
-      switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
       for (const [id, volume] of ambient) {
         const buffer = this.game.assets.getAudio(id);
         if (buffer) this.game.audio.startLoop(id, { buffer, volume });

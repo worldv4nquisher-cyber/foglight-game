@@ -3,13 +3,9 @@ import type { EventBus } from '@/core/EventBus';
 import { musicTrackGain } from './music';
 
 /**
- * 1031 第一章结尾曲 mus-ending-ch1（art/audio/music/README.md「结尾曲卡点」）。
- * - 不循环（loop = false），文件 0 s = lighthouse:ignited 那一帧（xi-ignite-lever 第 34 帧）：在 ignited 回调里同一帧 start(0)
- * - 资源要提前到：进 S3（首帧后）就 prefetch，和 S3 场景曲一起懒加载，不进首场景包
- * - 点燃时场景曲（S3 两层）淡出 ENDING_SCENE_FADE_SEC；README 没写时长 → 用场景间交叉淡化的 2 s；结尾曲自己不淡入（开头本来就从静音起）
- * - 跳过演出：0.75 s 淡出（README「0.5–1 s」取中）。035 的跳过入口还没做，先挂 'cutscene:skip' { id: 'ch1-ending' } 事件，035 接上即可
- * - 点燃时还没下载 / 解码完：场景曲照样淡出；到了以后按「点燃后过去的音频时钟秒数」作 offset 补位起播（0.5 s 淡入，和画面卡点对齐），
- *   已经过了淡出点（95 s）就不放；下载失败 → 不放、不报错
+ * 三章点灯共用：灯塔首帧预取，点灯时单次起播，旧场景曲独立淡出。
+ * 迟到按音频时钟补位；已跳过、已离场或到达本章淡出点则不再起播。
+ * 以下默认曲目与事件只用于第一章，二、三章由各自的演出控制器指定曲目与淡出点。
  */
 export const ENDING_MUSIC = 'mus-ending-ch1';
 /** 点燃时场景曲淡出（s）：README 没给 → 2 s（= MUSIC_XFADE_SEC） */
@@ -54,10 +50,21 @@ export class EndingMusic {
   private readonly load: (key: string) => Promise<AudioBuffer | null | undefined>;
   private readonly alive: () => boolean;
 
-  constructor(audio: AudioSystem, events: EventBus, load: (key: string) => Promise<AudioBuffer | null | undefined>, alive: () => boolean = () => true) {
+  private readonly track: { key: string; fadeOut: number };
+
+  constructor(
+    audio: AudioSystem,
+    events: EventBus | null,
+    load: (key: string) => Promise<AudioBuffer | null | undefined>,
+    alive: () => boolean = () => true,
+    track: { key: string; fadeOut: number } = { key: ENDING_MUSIC, fadeOut: ENDING_CUES.fade_out },
+  ) {
+    this.track = track;
     this.audio = audio;
     this.load = load;
     this.alive = alive;
+    // 只有第一章通过全局事件点灯；后续章节由各自的演出控制器直接触发。
+    if (!events) return;
     this.offs.push(
       events.on('lighthouse:ignited', () => this.onIgnited()),
       events.on('cutscene:skip', ({ id }) => {
@@ -66,16 +73,20 @@ export class EndingMusic {
     );
   }
 
-  /** 进 S3 首帧后调：下载 + 解码，存着等点燃 */
+  get position(): number | null {
+    return this.audio.running && this.audio.musicKey === this.track.key ? this.audio.musicPosition : null;
+  }
+
+  /** 进灯塔首帧后调：下载 + 解码，存着等点燃 */
   prefetch(): Promise<AudioBuffer | null> {
     this.fetch ??= Promise.resolve()
-      .then(() => this.load(ENDING_MUSIC))
+      .then(() => this.load(this.track.key))
       .catch(() => null)
       .then((b) => (this.buffer = b ?? null));
     return this.fetch;
   }
 
-  /** lighthouse:ignited 同一帧 */
+  /** 在点灯的同一帧调用。 */
   onIgnited(): void {
     if (this.ignitedAt !== null) return;
     this.ignitedAt = this.audio.audioTime;
@@ -93,7 +104,7 @@ export class EndingMusic {
       // D3：offset 和起播时刻用同一次音频时钟读数（原来 playMusic 里再读一次，负载下差一个 512 采样渲染块）
       const now = this.audio.audioTime;
       const offset = now - (this.ignitedAt ?? 0);
-      if (offset >= ENDING_CUES.fade_out) return void (this.result = 'too-late');
+      if (offset >= this.track.fadeOut) return void (this.result = 'too-late');
       this.start(offset, now);
     });
   }
@@ -103,13 +114,13 @@ export class EndingMusic {
     if (!b) return;
     const late = offset > 0;
     this.audio.playMusic(b, {
-      key: ENDING_MUSIC,
+      key: this.track.key,
       loop: false,
       fadeOutPrev: ENDING_SCENE_FADE_SEC,
       fadeIn: late ? ENDING_LATE_FADE_IN_SEC : 0,
       offset,
       at,
-      gain: musicTrackGain(ENDING_MUSIC),
+      gain: musicTrackGain(this.track.key),
     });
     this.result = late ? 'late' : 'play';
   }
@@ -117,7 +128,7 @@ export class EndingMusic {
   /** 跳过结尾演出：结尾曲 0.75 s 淡出（只在结尾曲正在放时） */
   skip(): boolean {
     this.skipped = true;
-    if (this.audio.musicKey !== ENDING_MUSIC) return false;
+    if (this.audio.musicKey !== this.track.key) return false;
     this.audio.stopMusic(ENDING_SKIP_FADE_SEC);
     return true;
   }
