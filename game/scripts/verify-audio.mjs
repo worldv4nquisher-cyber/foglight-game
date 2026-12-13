@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { AudioSystem } from '@/systems/AudioSystem';
 import { EventBus } from '@/core/EventBus';
+import { DEFAULT_SETTINGS } from '@/systems/save/Settings';
 import { bindSfxFallback } from '@/systems/tide/tideScene';
 import { gameplay } from '@/config/gameplay';
 import { SfxBank, SFX_ALIASES, sfxGain, STEP_SURFACES } from '@/systems/audio/sfxBank';
@@ -385,7 +386,7 @@ test('032 SfxBank：旧 id 别名（README 对照表）→ 032 文件；a–d �
   assert.ok(Math.abs(sfxGain('sfx-ui-back') - 10 ** (1.2 / 20)) < 1e-9);
   assert.equal(sfxGain('amb-room-clock'), 1);
   assert.equal(sfxGain('sfx-ignite-ready-loop'), 1);
-  for (const e of manifest) if (e.gainDb !== undefined) assert.ok(e.gainDb > 0 && e.gainDb <= 8, e.key);
+  for (const e of manifest) if (e.gainDb !== undefined && !e.key.startsWith('mus-ch')) assert.ok(e.gainDb > 0 && e.gainDb <= 8, e.key);
 });
 
 test('032 桥接：别名 / 增益走 SfxBank；没文件又没合成占位的新 id（脚步、环境音、UI）静默，不播 440 Hz 兜底', () => {
@@ -1188,6 +1189,22 @@ test('跨场景等功率交叉淡化，循环接缝平滑且不改变长度或�
     assert.equal(t, into[i][2]);
     assert.ok(Math.abs(v ** 2 + into[i][1] ** 2 - 1) < 1e-6);
   });
+});
+
+test('二、三章探索配乐在默认音量下比各场实测环境混音低约 12 LU，点灯时恢复原电平', () => {
+  // 按各场 startLoop 音量混合风、雨、浪，覆盖一圈配乐，FFmpeg amix normalize=0 → ebur128。
+  const ambience = {
+    'ch2-s1': -32.8, 'ch2-s2': -33.8, 'ch2-s3': -32.8,
+    'ch3-s1': -35.1, 'ch3-s2': -33.2, 'ch3-s3': -32.0,
+  };
+  for (const [id, lufs] of Object.entries(ambience)) {
+    const key = LEVELS[id].music;
+    const trim = musicTrackGain(key) * DEFAULT_SETTINGS.musicVolume / DEFAULT_SETTINGS.sfxVolume;
+    const music = MUSIC_FILE_LUFS + MUSIC_BUS_DB + 20 * Math.log10(trim);
+    assert.ok(Math.abs(lufs - music - 12) < 0.5, key);
+  }
+  assert.equal(musicTrackGain('mus-ending-ch2'), 1);
+  assert.equal(musicTrackGain('mus-ending-ch3'), 1);
 });
 
 test('二、三章六个场景：首帧后才从上首过渡到本场循环曲，离场后解码不再起播', async () => {
