@@ -114,7 +114,8 @@ export class TideBell {
     if (!this.tide.toggle()) return false;
     this.rings++;
     this.freeT = 0;
-    this.events.emit('sfx:play', { id: 'sfx-tide-bell' });
+    // 钟锤、主钟与潮声可能同帧起响，以主钟为前景。
+    this.events.emit('sfx:play', { id: 'sfx-tide-bell', volume: 0.74 });
     this.events.emit('tide:bell', { id: this.id, zone: this.tide.id, state: this.tide.state });
     return true;
   }
@@ -169,7 +170,7 @@ export class TideBell {
       const touching = Math.abs(rel) >= this.clapperHitRad || (this.clapperTouching && Math.abs(rel) >= this.clapperHitRad * 0.9);
       if (touching && !this.clapperTouching) {
         this.clapperHits++;
-        this.events.emit('sfx:play', { id: CLAPPER_SFX, optional: true });
+        this.events.emit('sfx:play', { id: CLAPPER_SFX, optional: true, volume: 0.43 });
       }
       this.clapperTouching = touching;
       this.clapper.rotation.z = this.clapperBaseZ - this.clapperAngle;

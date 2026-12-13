@@ -6,6 +6,9 @@ import { readFileSync } from 'node:fs';
 import { AudioSystem } from '@/systems/AudioSystem';
 import { EventBus } from '@/core/EventBus';
 import { bindSfxFallback } from '@/systems/tide/tideScene';
+import { TideController } from '@/systems/tide/TideController';
+import { TideBell } from '@/systems/tide/TideBell';
+import { Object3D } from 'three';
 import { gameplay } from '@/config/gameplay';
 import { SfxBank, SFX_ALIASES, sfxGain, STEP_SURFACES } from '@/systems/audio/sfxBank';
 import { manifest } from '@/assets/manifest';
@@ -211,6 +214,35 @@ test('三钟：不同音高可同时衰减，同一口复敲淡出旧尾音，�
   assert.ok(ctx.sources.slice(1).every(s => s.stopped !== null));
   ctx.advance(1);
   assert.ok(ctx.sources.every(s => s.disconnected));
+});
+
+test('岸台敲钟：主钟清晰，钟锤、涨退潮同帧叠加为环境和音乐留出峰值余量', () => {
+  for (const initial of ['high', 'low']) {
+    const ctx = new FakeContext();
+    const events = new EventBus();
+    const tide = new TideController({ events, initial, id: 'shore' });
+    const bell = new TideBell({ id: 'bell', events, tide, object: new Object3D(), swing: new Object3D(), clapper: new Object3D() });
+    bindPuzzleSfx(events);
+    bindSfxFallback(events, new AudioSystem(ctx), key => ({ key, duration: 6 }));
+    bell.update(1 / 60);
+    bell.ring();
+    bell.update(1 / 60);
+    const gains = new Map(ctx.sources.map(s => [s.buffer.key, s.out[0].gain.value]));
+    const ring = gains.get('sfx-tide-bell-ring');
+    assert.ok(ring > 0.5 && ring > gains.get('sfx-tide-bell-clapper'));
+    assert.ok(ring > gains.get(initial === 'high' ? 'sfx-tide-fall' : 'sfx-tide-rise'));
+    const mix = new Float32Array(44100 * 2);
+    for (const [key, gain] of gains) {
+      const file = new URL(`../../art/audio/sfx/${key}.ogg`, import.meta.url);
+      if (!existsSync(file)) return;
+      const pcm = spawnSync('ffmpeg', ['-v', 'error', '-i', file.pathname, '-t', '2', '-ar', '44100', '-ac', '1', '-f', 'f32le', '-']);
+      if (pcm.error?.code === 'ENOENT') return;
+      assert.equal(pcm.status, 0);
+      for (let i = 0; i < pcm.stdout.length / 4; i++) mix[i] += pcm.stdout.readFloatLE(4 * i) * gain;
+    }
+    const peak = 20 * Math.log10(mix.reduce((m, s) => Math.max(m, Math.abs(s)), 0));
+    assert.ok(peak < -3, `${initial}: ${peak} dBFS`);
+  }
 });
 
 test('镜巷接力：后一面镜亮起不截断上一面的余响', () => {
