@@ -32,7 +32,7 @@ export const S3_BEAM = {
   cams: {
     window: { position: [1, 2.6, -0.9] as const, targets: ['window', 'windowOuter'] as const, fov: 64 },
     a: { position: [0.3, 9.4, 1.4] as const, targets: ['a', 'b'] as const, fov: 58 },
-    b: { position: [0.3, 15.2, 1.2] as const, targets: ['b', 'port'] as const, fov: 56 },
+    b: { position: [0.15, 14.4, 1.25] as const, targets: ['b', 'port'] as const, fov: 62 },
   },
   windowOuter: [4.034, 1.6, 0] as const,
 } as const;
@@ -253,7 +253,16 @@ export function buildS3Beam(physics: PhysicsSystem | null, parent: THREE.Object3
     rig.cam.updateMatrixWorld(true);
     rig.cam.lookAt(root.localToWorld(lookAt));
     rig.cam.rotateY(Math.PI);
+    // 仰拍 B 镜时给近处转架和底部操作栏留空，点火口仍在画面上沿内。
+    if (rig.key === 'b') rig.cam.rotateX(-8 * DEG);
   }
+
+  // 楼梯井的冷色漫反射：天光未接通时也能分辨镜面和点火口的外圈。
+  const mirrorFill = new THREE.PointLight(0xc0e7ff, 18, 4);
+  mirrorFill.position.copy(B).add(new THREE.Vector3(-0.85, -0.3, 0.85));
+  const portFill = new THREE.PointLight(0xb4dcff, 5, 3);
+  portFill.position.copy(PORT).add(new THREE.Vector3(-0.45, -0.95, 0.35));
+  root.add(mirrorFill, portFill);
 
   root.updateMatrixWorld(true);
   if (physics) for (const c of colliders) physics.addMesh(c);

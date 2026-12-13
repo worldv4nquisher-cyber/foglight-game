@@ -493,6 +493,25 @@ const beam = buildS3Beam(ph, frameRoot);
       rig.part.setAngle(0, y);
       check(`${y}°`);
     }
+    if (k === 'b') {
+      // 640×450 时操作栏从 y=390 开始。检查实际转动的镜框与叉架，而不只检查镜心。
+      const cam = new THREE.PerspectiveCamera(rig.cam.userData.fov, 640 / 450, 0.05, 100);
+      cam.matrixWorldInverse.copy(rig.cam.matrixWorld).invert();
+      const pivot = findNode(g.scene, 'mirror-pivot');
+      const ndc = new THREE.Vector3();
+      for (let y = 0; y < 360; y += 7.5) {
+        rig.part.setAngle(0, y);
+        check(`${y}°`);
+        pivot.traverse((o) => {
+          if (!o.isMesh) return;
+          const pos = o.geometry.getAttribute('position');
+          for (let i = 0; i < pos.count; i++) {
+            ndc.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).project(cam);
+            assert.ok(Math.abs(ndc.x) < 0.95 && ndc.y > -0.7 && ndc.y < 0.95 && Math.abs(ndc.z) < 1, `B 镜 ${y}° 出画或被操作栏遮挡`);
+          }
+        });
+      }
+    }
     beam.reset();
     check('初始');
     const psi0 = yawPsi(findNode(g.scene, 'mirror-pivot'));
