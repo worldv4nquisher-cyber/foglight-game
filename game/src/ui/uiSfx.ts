@@ -23,7 +23,7 @@ export const UI_EVENT_SFX = {
 
 /**
  * 032 UI 音（全局绑定：主菜单也要响，不走场景里的 sfx:play 桥）：按钮点击在 UI 根节点上捕获委托；
- * 直接 AudioSystem.playBuffer（menu 组文件，带 manifest 增益），文件没加载就不响（UI 不用合成占位）。
+ * 直接 AudioSystem.playCue（menu 组文件，带 manifest 增益），文件没加载就不响（UI 不用合成占位）。
  */
 export function bindUiSfx(root: HTMLElement, events: EventBus, audio: AudioSystem, getBuffer: (key: string) => AudioBuffer | undefined): () => void {
   const bank = new SfxBank(getBuffer);
@@ -31,8 +31,11 @@ export function bindUiSfx(root: HTMLElement, events: EventBus, audio: AudioSyste
     const r = bank.resolve(id);
     if (r) {
       const page = id.startsWith('sfx-paper-');
+      // 确认和返回的木击瞬态补增益后接近满幅，给跨章和菜单背景留出余量。
+      const button = id === 'sfx-ui-confirm' || id === 'sfx-ui-back';
+      const volume = button ? 0.6 : page ? 0.64 : 1;
       const rate = 1 + (Math.random() - 0.5) * (page ? 0.12 : 0.04);
-      audio.playCue(r.buffer, page ? 0.64 * r.volume : r.volume, rate, page ? 0.06 : 0);
+      audio.playCue(r.buffer, volume * r.volume, rate, page ? 0.06 : 0);
     }
   };
   const onClick = (e: Event): void => {

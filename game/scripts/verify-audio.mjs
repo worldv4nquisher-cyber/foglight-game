@@ -740,7 +740,7 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   assert.ok(lv.includes('this.footsteps?.update(') && lv.includes('this.ambience?.update(dt'));
 });
 
-test('032 UI 音：按钮点击委托（确认 / 返回·取消 / 翻页箭头与日志条目不响）、Esc 返回、日志打开、阅读器展纸、翻页 a–c；直接 playBuffer 带增益、没文件不响、解绑移除监听；Reader.flip 发 reader:page', () => {
+test('032 UI 音：按钮点击委托、Esc 返回、日志打开、展纸、翻页；确认和返回为背景混音留出峰值余量；解绑移除监听；Reader.flip 发 reader:page', () => {
   const btn = (act, cls = '') => ({ dataset: act ? { act } : {}, classList: { contains: (c) => cls === c }, disabled: false, closest() { return this; } });
   assert.equal(uiClickSfx(btn('new')), 'sfx-ui-confirm');
   assert.equal(uiClickSfx(btn('back')), 'sfx-ui-back');
@@ -769,8 +769,22 @@ test('032 UI 音：按钮点击委托（确认 / 返回·取消 / 翻页箭头�
   const played = ctx.sources.map((x) => x.buffer?.k);
   assert.deepEqual(played.slice(0, 5), ['sfx-ui-confirm', 'sfx-ui-back', 'sfx-ui-back', 'sfx-ui-journal', 'sfx-paper-open']);
   assert.ok(played.slice(5).every((k) => /^sfx-paper-flip-[ab]$/.test(k)) && played[5] !== played[6], '翻页随机不连续重复');
-  const g = ctx.sources[0].out[0].gain;
-  assert.ok(Math.abs(g.value - sfxGain('sfx-ui-confirm')) < 1e-6, `带 manifest 增益 ${g.value}`);
+  const gains = ctx.sources.map(s => s.out[0].gain.value);
+  assert.equal(gains[1], gains[2], '返回按钮和 Esc 增益一致');
+  assert.equal(gains[3], sfxGain('sfx-ui-journal'));
+  assert.equal(gains[4], 0.64 * sfxGain('sfx-paper-open'));
+  for (const i of [0, 1]) {
+    const key = played[i];
+    assert.ok(gains[i] > 0.5 && gains[i] < 0.75, key);
+    const file = new URL(`../../art/audio/sfx/${key}.ogg`, import.meta.url);
+    if (!existsSync(file)) continue;
+    const pcm = spawnSync('ffmpeg', ['-v', 'error', '-i', file.pathname, '-ar', '192000', '-ac', '1', '-f', 'f32le', '-']);
+    if (pcm.error?.code === 'ENOENT') continue;
+    assert.equal(pcm.status, 0);
+    let peak = 0;
+    for (let j = 0; j < pcm.stdout.length; j += 4) peak = Math.max(peak, Math.abs(pcm.stdout.readFloatLE(j)));
+    assert.ok(20 * Math.log10(peak * gains[i]) < -4, `${key} 峰值余量应超过 4 dB`);
+  }
   off();
   assert.equal(listeners.length, 0);
   ev.emit('ui:back');
