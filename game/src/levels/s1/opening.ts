@@ -176,7 +176,10 @@ export class S1Opening {
         { id: 'benchmark', at: T.benchmark, run: () => { game.benchmark.start(); } },
       ],
       onUpdate: (time) => this.sample(time),
-      onFinish: () => this.finish(),
+      onFinish: (how) => {
+        if (how === 'skip') game.events.emit('cutscene:skip', { id: 'ch1-opening' });
+        this.finish();
+      },
     });
     this.sample(0);
   }
