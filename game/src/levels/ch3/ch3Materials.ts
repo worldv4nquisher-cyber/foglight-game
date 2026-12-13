@@ -8,6 +8,7 @@ export type Ch3MatKey =
   | 'stoneDark'
   | 'walk'
   | 'mossStone'
+  | 'tideAlgae'
   | 'timber'
   | 'beam'
   | 'bronze'
@@ -34,6 +35,7 @@ export const CH3_PALETTE: Record<Ch3MatKey, PaletteSpec> = {
   stoneDark: { color: 0x576168, roughness: 0.86, bumpScale: 0.09, kind: 'ashlar' },
   walk: { color: 0xa7a194, roughness: 0.78, bumpScale: 0.06, kind: 'flagstone' },
   mossStone: { color: 0x67746d, roughness: 0.68, bumpScale: 0.09, kind: 'moss' },
+  tideAlgae: { color: 0x34473e, roughness: 0.36, metalness: 0.08, bumpScale: 0.14, kind: 'moss' },
   timber: { color: 0x726152, roughness: 0.82, bumpScale: 0.07, kind: 'timber' },
   beam: { color: 0x4c4138, roughness: 0.85, bumpScale: 0.08, kind: 'timber' },
   bronze: { color: 0x567168, roughness: 0.46, metalness: 0.52, bumpScale: 0.04, kind: 'bronze' },
@@ -107,7 +109,7 @@ function paintTexturePair(key: Ch3MatKey, spec: PaletteSpec): {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
 } {
-  const S = 256;
+  const S = spec.kind === 'ashlar' || spec.kind === 'flagstone' ? 512 : 256;
   const [albedo, ctx] = makeCanvas(S);
   const [bump, bctx] = makeCanvas(S);
   const [br, bg, bb] = hexRgb(spec.color);
@@ -119,71 +121,122 @@ function paintTexturePair(key: Ch3MatKey, spec: PaletteSpec): {
   bctx.fillRect(0, 0, S, S);
 
   if (spec.kind === 'ashlar') {
-    const rows = 6;
-    const rowH = S / rows;
-    for (let r = 0; r < rows; r++) {
-      const cols = r % 2 === 0 ? 3 : 4;
-      const offset = r % 2 === 0 ? 0 : S / (cols * 2);
-      const colW = S / cols;
-      for (let c = -1; c <= cols; c++) {
-        const x = c * colW + offset;
-        const y = r * rowH;
-        const delta = (rng() - 0.5) * 24;
-        const cool = (rng() - 0.4) * 10;
-        ctx.fillStyle = rgbStr(br + delta - cool * 0.4, bg + delta, bb + delta + cool);
-        ctx.fillRect(x + 2, y + 2, colW - 4, rowH - 4);
-        // Hand-painted top bevel highlight & lower shadow stroke
-        ctx.fillStyle = rgbStr(br + 24, bg + 24, bb + 26, 0.25);
-        ctx.fillRect(x + 3, y + 3, colW - 6, 4);
-        ctx.fillStyle = rgbStr(br - 28, bg - 26, bb - 20, 0.28);
-        ctx.fillRect(x + 3, y + rowH - 7, colW - 6, 4);
-
-        // Mortar joint bump & raised block face
-        const bh = 148 + Math.round((rng() - 0.5) * 32);
-        bctx.fillStyle = rgbStr(bh, bh, bh);
-        bctx.fillRect(x + 3, y + 3, colW - 6, rowH - 6);
+    // Deep weathered mortar bed + irregular multi-height quarried stone courses
+    ctx.fillStyle = rgbStr(br - 42, bg - 38, bb - 34);
+    ctx.fillRect(0, 0, S, S);
+    bctx.fillStyle = 'rgb(36,36,36)';
+    bctx.fillRect(0, 0, S, S);
+    const rowHeights = [56, 74, 48, 78, 60, 68, 52, 76];
+    let y = 0;
+    for (let r = 0; r < rowHeights.length; r++) {
+      const rowH = rowHeights[r]!;
+      const cols = 4 + (r % 3);
+      let x = -((r * 137) % Math.round(S / cols));
+      while (x < S) {
+        const colW = Math.round((S / cols) * (0.76 + rng() * 0.48));
+        const bx = x + 3;
+        const by = y + 3;
+        const bw = Math.max(12, colW - 6);
+        const bh = Math.max(12, rowH - 6);
+        const delta = (rng() - 0.5) * 34;
+        const warm = (rng() - 0.45) * 14;
+        const mossTint = rng() < 0.24 ? 12 : 0;
+        ctx.fillStyle = rgbStr(br + delta + warm - mossTint * 0.5, bg + delta + mossTint, bb + delta - warm * 0.4);
+        ctx.fillRect(bx, by, bw, bh);
+        // Painterly wash & hand-chiseled tonal variation
+        for (let k = 0; k < 4; k++) {
+          ctx.fillStyle = k % 2 === 0 ? rgbStr(br + 24, bg + 26, bb + 28, 0.08) : rgbStr(br - 32, bg - 28, bb - 22, 0.11);
+          ctx.fillRect(bx + rng() * bw * 0.55, by + rng() * bh * 0.55, bw * (0.28 + rng() * 0.34), bh * (0.25 + rng() * 0.36));
+        }
+        // Top bevel highlight & lower shadow edge
+        ctx.fillStyle = rgbStr(br + 30, bg + 30, bb + 32, 0.20);
+        ctx.fillRect(bx, by, bw, 3);
+        ctx.fillStyle = rgbStr(br - 34, bg - 32, bb - 26, 0.28);
+        ctx.fillRect(bx, by + bh - 3, bw, 3);
+        // Occasional hairline crack
+        if (rng() < 0.34) {
+          ctx.strokeStyle = rgbStr(br - 46, bg - 44, bb - 40, 0.38);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          const cx = bx + bw * (0.2 + rng() * 0.6);
+          const cy = by + bh * (0.1 + rng() * 0.3);
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + (rng() - 0.5) * 24, cy + bh * (0.38 + rng() * 0.45));
+          ctx.stroke();
+        }
+        const bhVal = 148 + Math.round((rng() - 0.5) * 48);
+        bctx.fillStyle = rgbStr(bhVal, bhVal, bhVal);
+        bctx.fillRect(bx + 1, by + 1, Math.max(4, bw - 2), Math.max(4, bh - 2));
+        x += colW;
       }
-      // Horizontal mortar seam
-      ctx.fillStyle = rgbStr(br - 40, bg - 38, bb - 34, 0.72);
-      ctx.fillRect(0, r * rowH, S, 3);
-      bctx.fillStyle = 'rgb(45,45,45)';
-      bctx.fillRect(0, r * rowH, S, 3);
+      y += rowH;
     }
-    // Painterly damp rain-streaks & lichen flecks
-    for (let i = 0; i < 36; i++) {
-      const x = rng() * S;
-      const y = rng() * S;
-      const w = 4 + rng() * 14;
-      const h = 16 + rng() * 52;
-      ctx.fillStyle = rgbStr(br - 26, bg - 22, bb - 18, 0.14);
-      ctx.fillRect(x, y, w, h);
+    // Vertical coastal rain-drip & salt-efflorescence streaks + crevice moss
+    for (let i = 0; i < 32; i++) {
+      const sx = rng() * S;
+      const sy = rng() * S * 0.45;
+      const sw = 4 + rng() * 14;
+      const sh = S * (0.22 + rng() * 0.55);
+      ctx.fillStyle = rng() < 0.28 ? rgbStr(224, 232, 234, 0.08) : rgbStr(br - 34, bg - 26, bb - 24, 0.14);
+      ctx.fillRect(sx, sy, sw, sh);
+    }
+    for (let i = 0; i < 20; i++) {
+      ctx.fillStyle = rgbStr(54, 78, 64, 0.14 + rng() * 0.14);
+      ctx.beginPath();
+      ctx.ellipse(rng() * S, rng() * S, 10 + rng() * 24, 4 + rng() * 10, rng() * 0.4, 0, Math.PI * 2);
+      ctx.fill();
     }
   } else if (spec.kind === 'flagstone') {
-    const rows = 5;
-    const rowH = S / rows;
-    for (let r = 0; r < rows; r++) {
-      const cols = 3 + (r % 2);
-      const colW = S / cols;
-      const off = (r * 37) % colW;
-      for (let c = -1; c <= cols; c++) {
-        const x = c * colW + off;
-        const y = r * rowH;
-        const d = (rng() - 0.5) * 20;
-        ctx.fillStyle = rgbStr(br + d, bg + d * 0.95, bb + d * 0.85);
-        ctx.fillRect(x + 2, y + 2, colW - 4, rowH - 4);
-        ctx.strokeStyle = rgbStr(br - 46, bg - 44, bb - 40, 0.65);
-        ctx.lineWidth = 3;
-        ctx.strokeRect(x + 1.5, y + 1.5, colW - 3, rowH - 3);
-        const bh = 152 + Math.round((rng() - 0.5) * 22);
-        bctx.fillStyle = rgbStr(bh, bh, bh);
-        bctx.fillRect(x + 3, y + 3, colW - 6, rowH - 6);
+    // Weathered irregular coastal flagstones with mossy joints & damp rainwater patches
+    ctx.fillStyle = rgbStr(br - 46, bg - 38, bb - 36);
+    ctx.fillRect(0, 0, S, S);
+    bctx.fillStyle = 'rgb(42,42,42)';
+    bctx.fillRect(0, 0, S, S);
+    const rowHeights = [82, 66, 98, 72, 86, 108];
+    let y = 0;
+    for (let r = 0; r < rowHeights.length; r++) {
+      const rowH = rowHeights[r]!;
+      let x = -((r * 109) % Math.round(S * 0.34));
+      while (x < S) {
+        const colW = Math.round(76 + rng() * 92);
+        const bx = x + 3;
+        const by = y + 3;
+        const bw = Math.max(14, colW - 6);
+        const bh = Math.max(14, rowH - 6);
+        const d = (rng() - 0.5) * 30;
+        const cool = (rng() - 0.5) * 14;
+        ctx.fillStyle = rgbStr(br + d - cool * 0.4, bg + d + (rng() < 0.22 ? 8 : 0), bb + d + cool);
+        ctx.fillRect(bx, by, bw, bh);
+        for (let k = 0; k < 3; k++) {
+          ctx.fillStyle = k === 0 ? rgbStr(br + 24, bg + 22, bb + 18, 0.08) : rgbStr(br - 28, bg - 24, bb - 18, 0.11);
+          ctx.beginPath();
+          ctx.ellipse(bx + rng() * bw, by + rng() * bh, bw * 0.34, bh * 0.28, rng() * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = rgbStr(br + 26, bg + 24, bb + 20, 0.14);
+        ctx.fillRect(bx, by, bw, 2);
+        ctx.fillStyle = rgbStr(br - 32, bg - 30, bb - 26, 0.18);
+        ctx.fillRect(bx, by + bh - 3, bw, 3);
+        if (rng() < 0.26) {
+          ctx.strokeStyle = rgbStr(br - 44, bg - 42, bb - 38, 0.34);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(bx + bw * rng(), by);
+          ctx.lineTo(bx + bw * (0.2 + rng() * 0.6), by + bh * (0.4 + rng() * 0.5));
+          ctx.stroke();
+        }
+        const bhVal = 156 + Math.round((rng() - 0.5) * 38);
+        bctx.fillStyle = rgbStr(bhVal, bhVal, bhVal);
+        bctx.fillRect(bx + 1, by + 1, Math.max(4, bw - 2), Math.max(4, bh - 2));
+        x += colW;
       }
+      y += rowH;
     }
-    // Subtle damp puddle blotches
-    for (let i = 0; i < 20; i++) {
-      ctx.fillStyle = rgbStr(br - 22, bg - 18, bb - 12, 0.15);
+    // Damp rainwater blotches & moss in stone seams
+    for (let i = 0; i < 32; i++) {
+      ctx.fillStyle = rng() < 0.55 ? rgbStr(60, 84, 68, 0.15 + rng() * 0.14) : rgbStr(br - 28, bg - 22, bb - 16, 0.14);
       ctx.beginPath();
-      ctx.ellipse(rng() * S, rng() * S, 12 + rng() * 24, 8 + rng() * 16, rng() * Math.PI, 0, Math.PI * 2);
+      ctx.ellipse(rng() * S, rng() * S, 12 + rng() * 32, 7 + rng() * 18, rng() * Math.PI, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (spec.kind === 'moss') {

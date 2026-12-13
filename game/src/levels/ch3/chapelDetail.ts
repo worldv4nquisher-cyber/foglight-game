@@ -213,6 +213,8 @@ function buildS1Detail(d: DetailCollector): void {
   for (const side of [-1, 1]) {
     const ax = side * 8.2;
     d.box('reef', [ax, 0.55, 14], [5.1, 2.2, 5.3], undefined, 2.2);
+    // Wet seawater erosion tide-skirt (dark glossy kelp-green algae + salt crust)
+    d.box('tideAlgae', [ax, 0.95, 14], [5.22, 1.45, 5.42], undefined, 2.0);
     d.box('stone', [ax, 2.1, 14], [4.65, 0.65, 4.85], undefined, 2.2);
     // Molded capital & weather cornice
     d.box('stone', [ax, 11.4, 14], [5.0, 0.55, 5.2], undefined, 2.0);
@@ -240,9 +242,10 @@ function buildS1Detail(d: DetailCollector): void {
     const z = 4 - i * 6;
     for (const side of [-1, 1]) {
       const px = side * 6.8;
-      // Molded octagonal pier plinth & dark wet tide-skirt
-      d.cyl('mossStone', [px, 0.65, z], 1.02, 1.2, 0.95, 8);
-      d.box('stoneDark', [px, 1.25, z], [1.65, 0.42, 1.65], undefined, 2.0);
+      // Wet seawater erosion tide-skirt + molded octagonal pier plinth
+      d.cyl('tideAlgae', [px, 0.72, z], 1.12, 1.32, 1.35, 8);
+      d.cyl('mossStone', [px, 1.25, z], 1.0, 1.14, 0.55, 8);
+      d.box('stoneDark', [px, 1.62, z], [1.65, 0.36, 1.65], undefined, 2.0);
       // Clustered vertical shaft rib facing the nave
       d.cyl('stone', [px - side * 0.72, 6.8, z], 0.2, 0.22, 10.6, 8);
       // Carved Gothic capital & abacus at arch spring-line (y = 12.2)
@@ -288,7 +291,36 @@ function buildS1Detail(d: DetailCollector): void {
     d.box('mossStone', p, s, r, 1.8);
   }
 
-  // 3. East Cloister: pitched weathered-slate roof bays (broken open at z = -12) + stone corbels + bollards
+  // 3. East Cloister: pitched weathered-slate roof bays (broken open at z = -12), blind Gothic wall-bays, wet seawall algae & dockside props
+  // Continuous wet seawater-erosion tide-band along the East Quay & West Aisle lagoon faces
+  d.box('tideAlgae', [7.38, 1.02, -8.5], [0.18, 1.45, 39.2], undefined, 2.0);
+  d.box('tideAlgae', [-12.18, 0.95, -11.0], [0.22, 1.4, 30.0], undefined, 2.0);
+  // Engaged Gothic blind-arcade pilasters, dado rail, recessed wall niches & tide-gauge marks along East Cloister outer wall (x = 12.18)
+  d.box('stoneDark', [12.14, 2.28, -8.5], [0.22, 0.52, 39.2], undefined, 2.2);
+  d.box('stone', [12.1, 2.6, -8.5], [0.3, 0.16, 39.2], undefined, 2.0);
+  for (let z = 7; z >= -23; z -= 6) {
+    // Engaged stone pilaster + capital breaking up the 39m east wall
+    d.box('stone', [12.06, 4.75, z], [0.34, 4.5, 0.62], undefined, 1.8);
+    d.box('stoneDark', [12.02, 6.9, z], [0.44, 0.34, 0.82], undefined, 1.6);
+    // Blind pointed-arch hood molding spanning each 6m wall bay
+    if (z > -23) {
+      const bz = z - 3;
+      d.beam('stoneDark', [12.1, 5.45, bz + 2.35], [12.1, 6.55, bz], 0.2, 0.24, 1.6);
+      d.beam('stoneDark', [12.1, 5.45, bz - 2.35], [12.1, 6.55, bz], 0.2, 0.24, 1.6);
+      // Recessed arched sill ledge & rusted iron wall-ring / coiled mooring rope
+      d.box('stone', [12.08, 3.65, bz], [0.28, 0.16, 2.2], undefined, 1.6);
+      d.box('iron', [12.14, 3.25, bz], [0.1, 0.26, 0.26], undefined, 1.0);
+      d.cyl('iron', [12.05, 3.12, bz], 0.16, 0.16, 0.06, 8, [0, 0, Math.PI / 2]);
+      if (z === 7 || z === -5 || z === -17) {
+        // Coiled hemp mooring rope resting on sill ledge
+        d.cyl('timber', [12.02, 3.82, bz + 0.45], 0.22, 0.24, 0.16, 10);
+      }
+    }
+  }
+  // Whitewash tide-level gauge graduations painted beside the S1 Tide Sluice (z = 4.2)
+  for (let i = 0; i < 5; i++) {
+    d.box('whiteMark', [12.15, 2.55 + i * 0.42, 4.2], [0.06, 0.06, i % 2 === 0 ? 0.65 : 0.38], undefined, 1.0);
+  }
   for (let z = 6; z >= -24; z -= 6) {
     if (z === -12) {
       // Broken rafter stubs jutting over the collapsed bay
@@ -360,9 +392,58 @@ function buildS2Detail(d: DetailCollector): void {
   const Y = 11.0;
 
   // World-UV flagstone paving overlay across the main S2 Bell Terrace plateau & lookout landing
-  d.box('walk', [0, Y + 0.012, -54.0], [35.8, 0.02, 16.2], undefined, 2.2);
-  d.box('walk', [0, Y + 0.012, -63.0], [4.9, 0.02, 2.9], undefined, 2.2);
+  d.box('walk', [0, Y + 0.012, -54.0], [35.8, 0.02, 16.2], undefined, 2.6);
+  d.box('walk', [0, Y + 0.012, -63.0], [4.9, 0.02, 2.9], undefined, 2.4);
   d.box('mossStone', [12.0, 6.012, -72.0], [5.3, 0.02, 5.1], undefined, 2.2);
+
+  // Carved radial stone compass-rose & bell-court paving inlay on S2 plaza (breaks up flat terrace!)
+  const plazaZ = -54.5;
+  // Concentric dark-slate & bronze-rimmed court rings centered between the stairs and Lookout Pavilion
+  for (let seg = 0; seg < 16; seg++) {
+    const a = (seg / 16) * Math.PI * 2;
+    for (const [rad, w, mat] of [
+      [2.6, 0.42, 'stoneDark'],
+      [4.9, 0.56, 'slate'],
+      [7.4, 0.44, 'stoneDark'],
+    ] as const) {
+      const len = (2 * Math.PI * rad) / 16 + 0.08;
+      d.box(mat, [Math.cos(a) * rad, Y + 0.024, plazaZ + Math.sin(a) * rad], [w, 0.022, len], [0, -a, 0], 1.8);
+    }
+  }
+  // Central verdigris-bronze compass medallion inlaid flush in the court center
+  d.cyl('bronze', [0, Y + 0.026, plazaZ], 0.95, 1.02, 0.025, 12);
+  d.cyl('stoneDark', [0, Y + 0.029, plazaZ], 0.48, 0.52, 0.025, 8);
+  // Radiating dark-stone paving causeway ribs linking Stairs, East/West Bells, Watch House & Lookout Pavilion
+  d.box('stoneDark', [0, Y + 0.022, -53.8], [1.6, 0.02, 15.2], undefined, 2.0);
+  d.box('stoneDark', [0, Y + 0.022, -52.5], [27.0, 0.02, 1.35], undefined, 2.0);
+  // Recessed rainwater drainage channels with iron grates along north & south plaza margins
+  for (const gz of [-47.8, -60.6]) {
+    d.box('stoneDark', [0, Y + 0.022, gz], [24.0, 0.02, 0.46], undefined, 1.6);
+    for (let gx = -9.6; gx <= 9.6; gx += 4.8) {
+      d.box('iron', [gx, Y + 0.028, gz], [1.2, 0.02, 0.36], undefined, 1.0);
+    }
+  }
+  // Mossy weathered stone patches & coastal stone benches framing the Bell Court
+  for (const [mx, mz, mw, ml] of [
+    [-7.8, -59.2, 3.2, 2.4],
+    [8.2, -58.8, 3.6, 2.6],
+    [11.4, -48.6, 2.8, 2.2],
+    [-9.2, -48.2, 2.6, 2.1],
+  ] as const) {
+    d.box('mossStone', [mx, Y + 0.021, mz], [mw, 0.02, ml], [0, 0.18, 0], 2.0);
+  }
+  for (const side of [-1, 1]) {
+    // Low carved stone listeners' bench flanking the south plaza approach (clear of all paths)
+    const bx = side * 6.4;
+    const bz = -47.2;
+    d.box('stoneDark', [bx - 0.85, Y + 0.24, bz], [0.28, 0.48, 0.54], undefined, 1.4);
+    d.box('stoneDark', [bx + 0.85, Y + 0.24, bz], [0.28, 0.48, 0.54], undefined, 1.4);
+    d.box('stone', [bx, Y + 0.52, bz], [2.25, 0.14, 0.64], undefined, 1.6);
+  }
+  // Bell-maintenance salvage props tucked beside the Watch House south wall (coiled bell rope, timber crate, spare bronze clapper)
+  d.box('timber', [-11.8, Y + 0.38, -48.4], [0.92, 0.76, 0.72], [0, 0.22, 0], 1.4);
+  d.cyl('timber', [-10.6, Y + 0.18, -48.2], 0.38, 0.4, 0.34, 10);
+  d.cyl('bronze', [-12.9, Y + 0.16, -48.5], 0.16, 0.16, 0.95, 8, [0, 0.4, Math.PI / 2]);
 
   // 1. Grand North Cliff Stairs: carved stone stringers & newel posts with cap finials
   for (const side of [-1, 1]) {
@@ -414,9 +495,9 @@ function buildS2Detail(d: DetailCollector): void {
   const hx = -13.2;
   const hz = -52.5;
   addPitchedRoof(d, hx, Y + 3.78, hz, 5.6, 6.4, 1.85, 'z');
-  // Coastal stone chimney stack rising from west eave
-  d.box('stoneDark', [hx - 2.25, Y + 4.9, hz - 1.4], [0.95, 2.6, 0.95], undefined, 1.6);
-  d.box('stone', [hx - 2.25, Y + 6.28, hz - 1.4], [1.15, 0.24, 1.15], undefined, 1.4);
+  // Coastal stone chimney stack rising from south-west rear eave (clear of west acoustic-hood aiming camera!)
+  d.box('stoneDark', [hx - 2.25, Y + 4.9, hz + 2.1], [0.95, 2.6, 0.95], undefined, 1.6);
+  d.box('stone', [hx - 2.25, Y + 6.28, hz + 2.1], [1.15, 0.24, 1.15], undefined, 1.4);
   // Carved doorway architrave & threshold step on east wall (x = hx + 2.1)
   d.box('stone', [hx + 2.38, Y + 1.55, hz - 0.92], [0.28, 3.1, 0.28], undefined, 1.6);
   d.box('stone', [hx + 2.38, Y + 1.55, hz + 0.92], [0.28, 3.1, 0.28], undefined, 1.6);
@@ -501,7 +582,9 @@ function buildS3Detail(d: DetailCollector): void {
   d.box('stone', [cx, Y0 + 0.012, cz], [17.8, 0.02, 15.8], undefined, 2.2);
   d.box('walk', [cx - 1.8, Y3 + 0.012, cz], [10.1, 0.02, 13.8], undefined, 2.2);
 
-  // 1. North Headland Cliff Buttresses & Sea-Wall Coping (y = 0..11)
+  // 1. North Headland Cliff Buttresses, Wet Seawater Tide-Skirt & Sea-Wall Coping (y = 0..11)
+  d.box('tideAlgae', [cx, 1.15, -77.6], [19.4, 2.2, 2.4], undefined, 2.2);
+  d.box('tideAlgae', [cx, 1.15, -101.4], [19.4, 2.2, 2.4], undefined, 2.2);
   for (const side of [-1, 1]) {
     for (const bz of [-82, -88, -94, -100]) {
       d.box('cliff', [cx + side * 9.8, 4.7, bz], [2.4, 10.6, 3.2], [0, 0, -side * 0.09], 2.8);

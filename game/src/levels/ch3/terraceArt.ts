@@ -144,7 +144,7 @@ function buildBronzeBell(scale: number): THREE.Group {
     new THREE.Vector2(0.83 * scale, -1.44 * scale),
     new THREE.Vector2(0.74 * scale, -1.46 * scale),
   ];
-  const body = new THREE.Mesh(new THREE.LatheGeometry(profile, 20), bronze);
+  const body = new THREE.Mesh(new THREE.LatheGeometry([...profile].reverse(), 20), bronze);
   const rimBand = new THREE.Mesh(new THREE.TorusGeometry(0.72 * scale, 0.045 * scale, 8, 20), bronzeLit);
   rimBand.rotation.x = Math.PI / 2;
   rimBand.position.y = -1.24 * scale;
