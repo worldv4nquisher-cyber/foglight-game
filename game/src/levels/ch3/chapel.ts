@@ -3,6 +3,8 @@ import type { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { Whitebox } from '@/levels/ch2/geometry';
 import { enableVerticalCutaway } from '@/render/occlusionCutaway';
 import { BASE_MIRROR_POS, MIRROR_BODY_HEIGHT, MIRROR_BODY_RADIUS } from './bellTower';
+import { upgradeWhiteboxMaterials } from './ch3Materials';
+import { buildChapelDetail } from './chapelDetail';
 import { TOWER_CENTER, type Point } from './layout';
 
 const SEA = 0x3b5965;
@@ -560,8 +562,11 @@ export function buildChapelIsland(
     collider.material.dispose();
   }
   w.finish();
+  upgradeWhiteboxMaterials(w.root);
+  w.root.add(buildChapelDetail());
   if (baseStairs !== w) {
     baseStairs.finish();
+    upgradeWhiteboxMaterials(baseStairs.root);
     baseStairs.root.name = TOWER_BASE_STAIRS;
     enableVerticalCutaway(baseStairs.root);
     w.root.add(baseStairs.root);
@@ -569,6 +574,8 @@ export function buildChapelIsland(
   if (piers !== w) {
     piers.finish();
     foreground.finish();
+    upgradeWhiteboxMaterials(piers.root);
+    upgradeWhiteboxMaterials(foreground.root);
     piers.root.add(foreground.root);
     piers.root.name = CLOISTER_PIERS;
     enableVerticalCutaway(piers.root, true);

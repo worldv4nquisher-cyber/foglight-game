@@ -3,6 +3,7 @@ import type { AssetLoader } from '@/assets/AssetLoader';
 import { manifest, type AssetEntry } from '@/assets/manifest';
 import { SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { Water, WATER_NORMAL_KEY, RAIN_RIPPLE_KEY } from '@/world/Water';
+import { getCh3Material } from './ch3Materials';
 import {
   BARGE_SLOT_Z,
   CLUE_POS,
@@ -151,25 +152,42 @@ export class NaveArt {
     }
 
     // 4. Flat-bottom repair barge carrying rotatable copper mirror
-    const timberMat = new THREE.MeshStandardMaterial({ color: 0x6c5a4a, roughness: 0.88 });
-    const plankMat = new THREE.MeshStandardMaterial({ color: 0x8a7965, roughness: 0.84 });
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b4248, roughness: 0.55, metalness: 0.7 });
+    const timberMat = getCh3Material('timber').clone();
+    const plankMat = getCh3Material('walk').clone();
+    const beamMat = getCh3Material('beam').clone();
+    const ironMat = getCh3Material('iron').clone();
     const hullMesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.62, 4.7), timberMat);
     hullMesh.position.y = -0.32;
     hullMesh.castShadow = true;
     hullMesh.receiveShadow = true;
     this.barge.add(hullMesh);
+    // Tapered bow & stern prow knees + side gunwale rails + iron hull strake
+    for (const sz of [-1, 1]) {
+      const prow = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.56, 0.72), beamMat);
+      prow.position.set(0, -0.26, sz * 2.55);
+      prow.rotation.x = sz * 0.24;
+      this.barge.add(prow);
+    }
+    for (const sx of [-1.56, 1.56]) {
+      const gunwale = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 4.85), beamMat);
+      gunwale.position.set(sx, 0.09, 0);
+      const strake = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 4.78), ironMat);
+      strake.position.set(sx + Math.sign(sx) * 0.05, -0.22, 0);
+      this.barge.add(gunwale, strake);
+    }
     const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.14, 4.5), plankMat);
     deckMesh.position.y = -0.02;
     deckMesh.receiveShadow = true;
     this.barge.add(deckMesh);
 
-    // Iron corner bumpers & cleats
+    // Iron corner bumpers & mooring cleats
     for (const sx of [-1.52, 1.52]) {
       for (const sz of [-2.22, 2.22]) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, 0.18), ironMat);
         post.position.set(sx, 0.12, sz);
-        this.barge.add(post);
+        const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.36), ironMat);
+        cleat.position.set(sx, 0.38, sz);
+        this.barge.add(post, cleat);
       }
     }
 
@@ -184,12 +202,23 @@ export class NaveArt {
     bargeGlow.position.set(1.25, 0.72, 1.95);
     this.barge.add(bargeGlow);
 
-    // Copper mirror pedestal & gimbal head
-    const basePedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 0.82, 12), ironMat);
+    // Copper mirror pedestal, compass-rose collar & gimbal yoke
+    const basePedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 0.82, 12), ironMat);
     basePedestal.position.y = 0.41;
-    this.barge.add(basePedestal);
+    const dialRing = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.05, 8, 20), bronzeMat);
+    dialRing.rotation.x = Math.PI / 2;
+    dialRing.position.y = 0.82;
+    this.barge.add(basePedestal, dialRing);
 
     this.mirrorHead.position.y = 1.25;
+    for (const sy of [-0.9, 0.9]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.68, 0.12), bronzeMat);
+      arm.position.set(sy, -0.18, 0);
+      this.mirrorHead.add(arm);
+    }
+    const yokeBase = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.14), bronzeMat);
+    yokeBase.position.set(0, -0.5, 0);
+    this.mirrorHead.add(yokeBase);
     const frame = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.14, 18), bronzeMat);
     frame.rotation.x = Math.PI / 2 - 0.36;
     this.mirrorHead.add(frame);
@@ -294,7 +323,7 @@ export class NaveArt {
     // 8. North Wave-Lock Stone Gate (rises smoothly when gateOpen)
     const gateSlab = new THREE.Mesh(
       new THREE.BoxGeometry(4.2, 4.8, 0.65),
-      new THREE.MeshStandardMaterial({ color: 0x4f5a61, roughness: 0.92 }),
+      getCh3Material('stoneDark').clone(),
     );
     gateSlab.castShadow = true;
     gateSlab.receiveShadow = true;
@@ -303,6 +332,16 @@ export class NaveArt {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.4, 0.78), ironMat);
       bar.position.x = bx;
       this.waveGate.add(bar);
+    }
+    for (const by of [-1.5, 0, 1.5]) {
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.2, 0.8), ironMat);
+      cross.position.y = by;
+      this.waveGate.add(cross);
+    }
+    for (const rx of [-1.6, 1.6]) {
+      const eye = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.05, 6, 12), ironMat);
+      eye.position.set(rx, 2.52, 0);
+      this.waveGate.add(eye);
     }
     this.waveGate.position.set(GATE_POS[0], 4.4, GATE_POS[2]);
     this.root.add(this.waveGate);
