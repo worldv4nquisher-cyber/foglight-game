@@ -244,7 +244,7 @@ export abstract class LevelScene extends BaseScene {
     this.pushLoop = new PushLoop(events);
     this.footsteps = new Footsteps(events, this.level.id);
     const amb = AMBIENCE[this.level.id];
-    this.ambience = amb ? new Ambience(events, amb) : null;
+    this.ambience = amb ? new Ambience(events, amb, { cinematic: () => this.cameraFollow.cutsceneName !== null }) : null;
     this.cleanups.push(
       events.on('quality:changed', () => this.applyQuality()),
       events.on('player:land', ({ impactSpeed }) => {
@@ -545,7 +545,7 @@ export abstract class LevelScene extends BaseScene {
     const pb = this.rig.body.body;
     const indoor = this.cameraFollow.indoor;
     this.footsteps?.update({ dist: Math.hypot(pb.actualVelocity.x, pb.actualVelocity.z) * dt, onGround: pb.onGround, running: this.rig.controller.running, busy: this.rig.controller.busy, ground: pb.ground?.name, indoor });
-    this.ambience?.update(dt, { indoor, pos: this.rig.body.position, cinematic: this.cameraFollow.cutsceneName !== null });
+    this.ambience?.update(dt, { indoor, pos: this.rig.body.position });
     this.tides.checkRecall({ position: this.rig.body.position, onGround: this.rig.body.body.onGround, busy: this.rig.controller.busy });
     this.hints.fixedUpdate(dt, this.rig.body.position);
   }

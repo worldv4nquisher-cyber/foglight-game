@@ -32,7 +32,7 @@ export function bindUiSfx(root: HTMLElement, events: EventBus, audio: AudioSyste
     if (r) {
       const page = id.startsWith('sfx-paper-');
       const rate = 1 + (Math.random() - 0.5) * (page ? 0.12 : 0.04);
-      audio.playBuffer(r.buffer, page ? 0.64 * r.volume : r.volume, rate, page ? 0.06 : 0);
+      audio.playCue(r.buffer, page ? 0.64 * r.volume : r.volume, rate, page ? 0.06 : 0);
     }
   };
   const onClick = (e: Event): void => {

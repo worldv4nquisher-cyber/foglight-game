@@ -163,11 +163,13 @@ export class Ambience {
   private readonly events: EventBus;
   private readonly spec: AmbienceSpec;
   private readonly rng: () => number;
+  private readonly cinematic?: () => boolean;
 
-  constructor(events: EventBus, spec: AmbienceSpec, rng: () => number = Math.random) {
+  constructor(events: EventBus, spec: AmbienceSpec, options: { rng?: () => number; cinematic?: () => boolean } = {}) {
     this.events = events;
     this.spec = spec;
-    this.rng = rng;
+    this.rng = options.rng ?? Math.random;
+    this.cinematic = options.cinematic;
     this.timers = spec.oneShots.map((o) => this.interval(o));
   }
 
@@ -188,7 +190,8 @@ export class Ambience {
 
   update(dt: number, c: AmbienceCtx, machinery: Record<string, number> = {}): void {
     const want = this.spec.mix(c);
-    if (c.cinematic) for (const id in want) want[id] = want[id]! * 0.48;
+    const cinematic = c.cinematic ?? this.cinematic?.();
+    if (cinematic) for (const id in want) want[id] = want[id]! * 0.48;
     Object.assign(want, machinery);
     for (const id of this.playing.keys()) {
       if (want[id]) continue;
@@ -208,7 +211,7 @@ export class Ambience {
       this.playing.set(id, volume);
     }
     this.started = true;
-    if (c.cinematic) return;
+    if (cinematic) return;
     this.spec.oneShots.forEach((o, i) => {
       this.timers[i] = (this.timers[i] ?? 0) - dt;
       if ((this.timers[i] ?? 0) > 0 || (o.when && !o.when(c))) return;

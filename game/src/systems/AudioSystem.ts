@@ -261,7 +261,20 @@ export class AudioSystem {
     if (this.sfxGain) this.sfxGain.gain.value = this.levels.sfx;
   }
 
-  playBuffer(buffer: AudioBuffer, volume = 1, rate = 1, pan = 0, tail?: string): void {
+  playBuffer(buffer: AudioBuffer, volume = 1, rate = 1): void {
+    if (!this.context || !this.sfxGain || this.context.state !== 'running') return;
+    const src = this.context.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const g = this.context.createGain();
+    g.gain.value = volume;
+    src.connect(g).connect(this.sfxGain);
+    src.start();
+  }
+
+  /** 带声像或可中止余响的场景音效。 */
+  playCue(buffer: AudioBuffer, volume = 1, rate = 1, pan = 0, tail?: string): void {
+    if (!pan && !tail) return this.playBuffer(buffer, volume, rate);
     if (!this.context || !this.sfxGain || this.context.state !== 'running') return;
     const src = this.context.createBufferSource();
     src.buffer = buffer;

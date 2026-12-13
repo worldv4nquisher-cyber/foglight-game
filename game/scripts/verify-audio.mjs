@@ -659,7 +659,7 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   ev.on('sfx:loop', (e) => log.push(['loop', e.id, e.fadeIn]));
   ev.on('sfx:loopStop', (e) => log.push(['stop', e.id, e.fadeOut]));
   ev.on('sfx:play', (e) => log.push(['play', e.id]));
-  const a = new Ambience(ev, AMBIENCE.s2, () => 0);
+  const a = new Ambience(ev, AMBIENCE.s2, { rng: () => 0 });
   const out = { indoor: false, pos: { x: 8, y: 0, z: 5 } };
   a.update(0.1, out);
   assert.deepEqual(log.splice(0), [['loop', 'amb-rain-light', undefined], ['loop', 'amb-eaves-drip', undefined], ['loop', 'amb-waves-far', undefined], ['loop', 'amb-wind-soft', undefined]]);
@@ -676,7 +676,7 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   log.length = 0;
   a.update(0.5, out);
   assert.ok(log.some((e) => e[0] === 'play' && e[1] === 'amb-foghorn-far'));
-  const b = new Ambience(ev, AMBIENCE.s3, () => 0.5);
+  const b = new Ambience(ev, AMBIENCE.s3, { rng: () => 0.5 });
   log.length = 0;
   b.update(0.1, { indoor: true, pos: { x: 0, y: -100, z: 0 } });
   assert.ok(log.some((e) => e[1] === 'amb-water-in-tower'), 'S3 塔底积水');

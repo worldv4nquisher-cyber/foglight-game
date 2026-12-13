@@ -64,5 +64,5 @@ export function playFoley(audio: AudioSystem, kind: Foley, volume: number, rate 
     }
     cache.set(kind, buffer);
   }
-  audio.playBuffer(buffer, volume, rate * (0.965 + 0.07 * Math.random()), pan);
+  audio.playCue(buffer, volume, rate * (0.965 + 0.07 * Math.random()), pan);
 }

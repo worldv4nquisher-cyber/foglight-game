@@ -68,7 +68,7 @@ export function bindSfxFallback(events: EventBus, audio: AudioSystem, getBuffer?
           : key === 'sfx-tide-rise' || key === 'sfx-tide-fall' ? 'tide'
           : r.buffer.duration > 1 ? id : undefined;
         const gain = volume * Math.min(0.81, r.volume * (key.startsWith('amb-') ? 0.61 : 0.74));
-        audio.playBuffer(r.buffer, gain, speed, pan, tail);
+        audio.playCue(r.buffer, gain, speed, pan, tail);
         if (key === 'sfx-dial-click' || key === 'sfx-mirror-click') playFoley(audio, 'brass', gain * 0.29, speed, pan);
         if (key === 'sfx-raft-lock' || key === 'sfx-lantern-place') playFoley(audio, 'timber', gain * 0.32, speed, pan);
         return;
