@@ -109,10 +109,14 @@ void RE_Direct_Xi( const in IncidentLight directLight, const in vec3 geometryPos
   float lit = texture2D( uXiRamp, vec2( clamp( nl * 0.5 + 0.5, 0.004, 0.996 ), 0.5 ) ).r;
 #endif
   vec3 shade = mix( uXiShadowTint, vec3( 1.0 ), lit );
-  reflectedLight.directDiffuse += directLight.color * shade * BRDF_Lambert( material.diffuseContribution );
+  // 风灯离手掌只有十几厘米；只压强光的峰值，保留色相和明暗分界。
+  float peak = max( directLight.color.r, max( directLight.color.g, directLight.color.b ) );
+  float excess = max( peak - 1.4, 0.0 );
+  float gain = ( 1.4 + excess / ( 1.0 + excess ) ) / max( peak, 1.4 );
+  reflectedLight.directDiffuse += directLight.color * gain * shade * BRDF_Lambert( material.diffuseContribution );
   ReflectedLight spec = ReflectedLight( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
   RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, spec );
-  reflectedLight.directSpecular += spec.directSpecular * lit;
+  reflectedLight.directSpecular += spec.directSpecular * lit * gain;
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Xi
