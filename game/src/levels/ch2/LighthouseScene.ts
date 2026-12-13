@@ -14,7 +14,7 @@ import { CABLE_FROM, CABLE_TO, STAGES, VIEWS, type Point, type Travel } from './
 import { LighthouseArt } from './lighthouseArt';
 import { BALANCED_LOAD, type CableCar, PRISM_CONTROL, PRISM_DETENTS, type PrismSplitter, WEIGHT_LIMIT, WINCH, type PrismAxis } from './lighthousePuzzles';
 import { Ch2Ending } from './ending';
-import { buildVillage, TOWER_SHELL } from './village';
+import { buildVillage, lighthouseBoomFloor, TOWER_SHELL } from './village';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
 
 const stage = STAGES.s3;
@@ -68,6 +68,7 @@ export class LighthouseScene extends BaseScene {
     this.follow = new CameraFollowSystem(this.camera, game.input, { physics: this.physics, events: game.events });
     this.follow.yaw = Math.PI;
     this.follow.pitch = 0.08;
+    this.follow.boomFloor = lighthouseBoomFloor;
     this.follow.targetFramingWeight = (point) => LighthouseArt.inTower(point) ? 1 : 0;
     this.cleanups.push(() => this.follow.dispose());
     this.art = new LighthouseArt(this.physics);

@@ -184,6 +184,8 @@ export class CameraFollowSystem {
   /** 观察时的固定眼位提供者（场景设置；返回 null = 普通第三人称观察） */
   observeEye: (() => ObserveEye | null) | null = null;
   targetFramingWeight: ((position: THREE.Vector3) => number) | null = null;
+  /** 场景给仰视后拉的最低眼位，按目标位置平滑渐入 / 渐出。 */
+  boomFloor: ((target: THREE.Vector3, eyeHeight: number) => number) | null = null;
   lowerPivotInTightSpace = false;
   /** 室外贴着墙、相机被挤到 1.7 m 内时也按室内那样下补俯角 / 放宽视角的权重（场景按汐的位置给，0–1） */
   closeFramingWeight: ((position: THREE.Vector3) => number) | null = null;
@@ -518,6 +520,10 @@ export class CameraFollowSystem {
         this.lift = 0;
         maxD = d0;
       }
+    }
+    if (this.boomFloor && back.y < -1e-4) {
+      const floor = this.boomFloor(tp, pivot.y + back.y * maxD);
+      maxD = Math.min(maxD, Math.max(0, (floor - pivot.y) / back.y));
     }
     // 室外限高（裁定 19；室内不管，观察固定眼位在上面已 return）
     // BUG-019：hardD = 真实带（硬上限，立即生效）；leadD = 外扩过渡区（≤ hardD），限速往里收，走 / 跑进带时在过渡区里就收完，不再一帧 6 m → 0.87 m
