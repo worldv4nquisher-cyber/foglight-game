@@ -5,6 +5,7 @@ import { marketCanvas } from './canvas';
 
 export const SHIP_STATIONS = [[-29, 3.1, -0.1], [-23, 6.2, 0], [-15, 7.0, 0], [0, 7.2, 0], [14, 6.55, 0.15], [24, 3.8, 0.9], [31, 0.35, 2.5]] as const;
 export type Station = readonly [number, number, number];
+export const FOREDECK_START = 16;
 
 export function shipOpening(side: number, span: number, band: number): boolean {
   return (span === 3 && (band === 0 || (side === 1 && band === 1))) || (span === 2 && side === 1 && band === 0);
@@ -155,6 +156,34 @@ function market(w: Whitebox, ship: THREE.Group): void {
   }
 }
 
+function foredeck(w: Whitebox, ship: THREE.Group): void {
+  const vertices: number[] = [], paint: number[] = [];
+  const planks = [0x826653, 0x8d7059, 0x765c4b, 0x90735e].map(c => new THREE.Color(c));
+  const corner = (side: number, z: number): Point => {
+    const [x, y] = hullPoint(side, z, 0);
+    return [x, (y - 0.32) * THREE.MathUtils.smoothstep(z, FOREDECK_START, 19), z];
+  };
+  for (let z = FOREDECK_START; z < 31; z += 0.5) {
+    const a = corner(-1, z), b = corner(1, z), c = corner(1, z + 0.5), d = corner(-1, z + 0.5);
+    vertices.push(...a, ...d, ...c, ...a, ...c, ...b);
+    const tint = planks[2 * z % planks.length]!;
+    for (let i = 0; i < 6; i++) paint.push(tint.r, tint.g, tint.b);
+  }
+  const deck = new THREE.BufferGeometry();
+  deck.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  deck.computeVertexNormals();
+  deck.setAttribute('color', new THREE.Float32BufferAttribute(paint, 3));
+  w.shape(ship, deck, 0xffffff, [0, 0, 0], [1, 1, 1], true);
+  for (const side of [-1, 1]) {
+    for (let z = 14; z < 31; z += 1.5) {
+      const a = hullPoint(side, z, 0), b = hullPoint(side, Math.min(31, z + 1.5), 0);
+      w.rail(ship, a, b, IRON);
+      w.beam(ship, [a[0], a[1] + 0.44, a[2]], [b[0], b[1] + 0.44, b[2]], 0.057, IRON);
+    }
+  }
+  w.rail(ship, hullPoint(-1, 31, 0), hullPoint(1, 31, 0), IRON);
+}
+
 export function dressVessel(w: Whitebox, ship: THREE.Group): void {
   ship.add(hullMesh());
   market(w, ship);
@@ -172,7 +201,7 @@ export function dressVessel(w: Whitebox, ship: THREE.Group): void {
       const span = SHIP_STATIONS.findIndex(([s]) => s > z) - 1;
       const end = Math.min(z + 1.43, SHIP_STATIONS[span + 1]![0]);
       const a = hullPoint(side, z, 0), b = hullPoint(side, end, 0);
-      if (!shipOpening(side, span, 0)) {
+      if (z < 14 && !shipOpening(side, span, 0)) {
         w.beam(ship, a, b, 0.15, stripe);
         w.beam(ship, [a[0], a[1], a[2]], [a[0], a[1] + 0.89, a[2]], 0.075, steel);
         for (const dy of [0.44, 0.9]) w.beam(ship, [a[0], a[1] + dy, a[2]], [b[0], b[1] + dy, b[2]], 0.057, steel);
@@ -208,22 +237,13 @@ export function dressVessel(w: Whitebox, ship: THREE.Group): void {
     w.shape(ship, rim, 0x343839, [q[0] + 0.15, q[1], q[2]], [0.54, 0.54, 0.55], false,
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 1.18));
   }
-  const foredeck: number[] = [];
-  for (let z = 19; z < 31; z += 0.4) {
-    const t = Math.min(z + 0.4, 31);
-    const corner = (s: number, at: number): Point => {
-      const p = hullPoint(s, at, 0);
-      return [p[0], p[1] - 0.32, p[2]];
-    };
-    const a = corner(-1, z), b = corner(1, z), c = corner(1, t), d = corner(-1, t);
-    foredeck.push(...a, ...d, ...c, ...a, ...c, ...b);
-  }
-  const deck = new THREE.BufferGeometry();
-  deck.setAttribute('position', new THREE.Float32BufferAttribute(foredeck, 3));
-  deck.computeVertexNormals();
-  w.shape(ship, deck, wood, [0, 0, 0]);
+  foredeck(w, ship);
   for (const z of [-21, 15]) {
     const aft = z < 0, x = aft ? -1.8 : -0.45, y = aft ? 0 : 0.34;
+    if (!aft) {
+      w.box(ship, [x, y / 2, z], [4.3, y, 3.48], steel);
+      w.shape(ship, new THREE.BoxGeometry(4.3, 3.2, 3.48), steel, [x, 1.6, z], [1, 1, 1], true, undefined, false);
+    }
     w.box(ship, [x, y + 0.75, z], [4.3, 1.5, 3.48], 0x827b6c);
     w.box(ship, [x, y + 2.17, z], [4.18, 1.35, 3.47], steel);
     w.shape(ship, cylinder, 0x625e57, [x, y + 3.03, z], [2.72, 0.29, 2.14],
@@ -239,11 +259,12 @@ export function dressVessel(w: Whitebox, ship: THREE.Group): void {
     }
     w.beam(ship, [x, y + 3.2, z], [x, y + 5.6, z - 0.17], 0.09, steel);
   }
-  w.shape(ship, cylinder, oxide, [-2.65, 3.28, 9.2], [0.89, 6.56, 0.9]);
+  w.shape(ship, cylinder, oxide, [-2.65, 3.28, 9.2], [0.89, 6.56, 0.9], true);
   for (const y of [0.23, 3.2, 5.7]) w.shape(ship, cylinder, stripe, [-2.65, y, 9.2], [1, 0.18, 1]);
   w.shape(ship, cylinder, steel, [-2.65, 6.63, 9.2], [0.97, 0.82, 0.98]);
   w.shape(ship, cylinder, 0x333a3c, [-2.65, 7.06, 9.2], [0.71, 0.12, 0.73]);
   w.beam(ship, [0, 0.9, 23.1], [0, 7.1, 23.1], 0.16, steel);
+  w.shape(ship, cylinder, steel, [0, 1.4, 23.1], [0.21, 0.65, 0.21], true);
   w.beam(ship, [-1.26, 6.18, 23.1], [1.26, 6.18, 23.1], 0.12, steel);
   for (const side of [-1, 1]) {
     w.beam(ship, [side * 1.2, 6.18, 23.1], [side * 3.45, 1.28, 22], 0.055, steel);

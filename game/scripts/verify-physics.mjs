@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { buildS2Greybox } from '@/levels/s2/greybox';
 import { S2 } from '@/levels/s2/layout';
 import { buildVillage } from '@/levels/ch2/village';
+import { hullPoint } from '@/levels/ch2/harbourVessel';
 import { CABLE_FROM, CABLE_TO, STAGES, TERRACES } from '@/levels/ch2/layout';
 import { addHarbourColliders, HarbourPuzzles, QUAY_START, QUAY_END, HIGH_WATER, LOW_WATER, WATER_SEAM } from '@/levels/ch2/harbour';
 import { LANTERN, MirrorRelay, RECEIVER, RELAY } from '@/levels/ch2/mirrorRelay';
@@ -1099,6 +1100,41 @@ test('裂湾村吊鱼箱：不能绕过鱼闸或断梯，重置后仍可吊箱�
   } finally {
     physics.clear();
     world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
+});
+
+test('北鲱号：峡口与镜巷都能从侧道走到船头，贴合翘起的甲板，护栏挡住去路并能原路返回', () => {
+  for (const harbour of [true, false]) {
+    const physics = new PhysicsSystem(), body = new CharacterBody();
+    const world = buildVillage(physics, harbour, !harbour);
+    const ship = world.getObjectByName('north-herring');
+    physics.addBody(body);
+    const env = { physics, body };
+    const local = () => ship.worldToLocal(body.position.clone());
+    function approach(x, z, toRail = false) {
+      const target = ship.localToWorld(new THREE.Vector3(x, 0, z));
+      for (let i = 0; i < 540; i++) {
+        const dir = target.clone().sub(body.position).setY(0);
+        if (dir.length() < 0.08) break;
+        walk(env, dir, 1.8, DT);
+        const p = local();
+        assert.ok(body.onGround, `船头踩空：${p.toArray()}`);
+        if (p.z >= 19) assert.ok(Math.abs(p.y - (hullPoint(1, p.z, 0)[1] - 0.32)) < 0.08, `脚下甲板错位：${p.toArray()}`);
+      }
+      if (toRail) assert.ok(local().z > 30.5 && local().z < 31, `船头护栏：${local().toArray()}`);
+      else assert.ok(Math.hypot(local().x - x, local().z - z) < 0.2, `甲板通行受阻：${local().toArray()}`);
+    }
+    try {
+      place(env, new THREE.Vector3(...STAGES.s2.spawn));
+      const lane = harbour ? 4.35 : 3.21;
+      const route = [[lane, 4], [lane, 15.7], [2.35, 19], [1, 24]];
+      for (const [x, z] of route) approach(x, z);
+      approach(0, 32, true);
+      for (const [x, z] of route.reverse()) approach(x, z);
+    } finally {
+      physics.clear();
+      world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    }
   }
 });
 

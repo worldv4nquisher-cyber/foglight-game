@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { v, Whitebox } from './geometry';
 import { CABLE_FROM, CABLE_TO, TERRACES, type Point } from './layout';
-import { dressVessel, SHIP_STATIONS, shipOpening } from './harbourVessel';
+import { dressVessel, FOREDECK_START, SHIP_STATIONS, shipOpening } from './harbourVessel';
 import { distantRelay } from './mirrorAlleyArt';
 import { marketCanvas } from './canvas';
 import { WATER_SEAM } from './harbour';
@@ -184,6 +184,7 @@ function landing(w: Whitebox, playable: boolean): void {
 
 function vessel(w: Whitebox, playable: boolean, mirrorAlley: boolean): void {
   const ship = w.group();
+  ship.name = 'north-herring';
   ship.position.set(-0.5, 10.95, -45);
   ship.rotation.set(0.018, -0.33, 0.036, 'YXZ');
   const stations = SHIP_STATIONS;
@@ -211,7 +212,8 @@ function vessel(w: Whitebox, playable: boolean, mirrorAlley: boolean): void {
   w.floor(ship, [0, 0, -25.5], 5.95, 7.2, TIMBER);
   w.floor(ship, [0, 0, -21.5], 8.5, 2.7, TIMBER);
   w.floor(ship, [0, 0, -8], 12.9, 27, TIMBER);
-  w.floor(ship, [0, 0, 17], 7.1, 17, TIMBER);
+  const flatEnd = playable || mirrorAlley ? FOREDECK_START : 25.5;
+  w.floor(ship, [0, 0, (flatEnd + 8.5) / 2], 7.1, flatEnd - 8.5, TIMBER);
   w.floor(ship, [4.55, 0, 6], 3.8, 20, WALK);
   w.floor(ship, [-4.55, 0, 6], 3.8, 20, WALK);
   w.floor(ship, [0, -4.7, 0], 11.7, 31, WALK);
