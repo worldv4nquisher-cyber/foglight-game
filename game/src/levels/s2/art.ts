@@ -3,6 +3,7 @@ import type { AssetLoader } from '@/assets/AssetLoader';
 import { applyMaterialHints } from '@/render/materialHints';
 import { makeSkyLayer, type SkyLayerHandle } from '@/render/skyLayer';
 import { S2, S2_FAR } from './layout';
+import { buildKeeperDetails } from './keeperDetails';
 
 const COLLIDER_NAME = /-(collider|wall)(\.\d+)?$/i;
 /** S2 远景用的 S3 岛 / 塔（与 s1 组同一文件，另登记一份 key 在 s2 组：离开 S1 释放 s1 组时不受影响） */
@@ -91,6 +92,7 @@ export function buildS2Art(assets: AssetLoader): S2Art {
 
   let loaded = false;
   for (const [key, n] of Object.entries(S2.artNodes)) if (place(key, n.translation, n.rotationY)) loaded = true;
+  buildKeeperDetails(root);
   let cellarDoor: THREE.Object3D | null = null;
   if (assets.has('env-cellar-door-s2')) {
     cellarDoor = prepare(assets.getModel('env-cellar-door-s2'));

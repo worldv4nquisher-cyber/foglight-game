@@ -3,6 +3,7 @@ import type { AssetLoader } from '@/assets/AssetLoader';
 import { applyMaterialHints } from '@/render/materialHints';
 import { findNode } from '../artSlots';
 import { buildS3Facility } from './facility';
+import { buildBeaconDetails } from './beaconDetails';
 
 const COLLIDER_NAME = /-(collider|wall)(\.\d+)?$/i;
 
@@ -85,6 +86,7 @@ export function buildS3Art(assets: AssetLoader): S3Art {
     loaded = true;
   }
   buildS3Facility(root);
+  buildBeaconDetails(root);
   let door: THREE.Object3D | null = null;
   const doorKey = S3_DOOR_KEYS.find((k) => assets.has(k));
   if (doorKey) {
