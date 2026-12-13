@@ -501,6 +501,7 @@ function heights(w: Whitebox, playable: boolean): void {
   w.floor(g, [-15.7, 39, -41.1], 12.9, 3.0, WALK);
   w.floor(g, [-17.7, 39, -24.5], 6, 33.4, STONE);
   w.floor(g, [-20, 39, -9], 11.8, 13.0, STONE);
+  w.rail(g, [-14.8, 39, -37], [-14.8, 39, -13], BEAM);
   for (const x of [-25.3, -22.1, -18.8, -15.2]) {
     w.beam(g, [x, 38.53, -2.6], [x, 38.53, -8.4], 0.35, TIMBER);
     w.beam(g, [x, 38.53, -2.6], [Math.min(-19, x), 33.5, -9.3], 0.44, OXIDE);
@@ -510,7 +511,6 @@ function heights(w: Whitebox, playable: boolean): void {
     w.box(g, [-18.3, 38.6, z], [7.45, 0.36, 0.37], BEAM);
     w.beam(g, [-14.8, 38.6, z], [-21, 33, z], 0.37, OXIDE);
   }
-  w.rail(g, [-14.8, 39, -37], [-14.8, 39, -13], BEAM);
   house(w, ledge, -22, 39, -16, -1, 0, false, playable);
   w.box(g, [-18.35, 40.5, -17.15], [0.18, 1.7, 2.1], BEAM);
   w.box(g, [-18.22, 40.5, -17.15], [0.15, 1.48, 1.89], 0xbccfd3);

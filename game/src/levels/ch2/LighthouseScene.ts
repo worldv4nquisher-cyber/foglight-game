@@ -77,7 +77,8 @@ export class LighthouseScene extends BaseScene {
   }
 
   override async enter(): Promise<void> {
-    await this.game.assets.loadEntries(this.shot ? VILLAGE_ASSETS : [...assets, ...VILLAGE_ASSETS]);
+    if (!this.shot) await this.game.assets.loadEntries(assets);
+    await this.game.assets.loadEntries(VILLAGE_ASSETS);
     this.sky = villageBackdrop(this.scene, this.game.assets);
     this.rig = createPlayer(this.game, this.physics, v(stage.spawn), () => this.follow.moveYaw);
     this.follow.target = this.rig.entity.object3D;
