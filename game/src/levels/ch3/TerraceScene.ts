@@ -37,7 +37,7 @@ type Mechanism = 'eastHood' | 'westHood';
 
 const CAMERAS: Record<Mechanism, readonly [eye: Point, target: Point]> = {
   eastHood: [[16.8, 16.5, -47.0], [2.5, 13.0, -68.0]],
-  westHood: [[-16.4, 16.8, -53.8], [-1.5, 13.0, -69.5]],
+  westHood: [[-16.8, 17.6, -55.8], [-0.5, 13.0, -68.5]],
 };
 
 const AMBIENT = [

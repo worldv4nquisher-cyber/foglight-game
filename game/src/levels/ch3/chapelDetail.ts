@@ -494,7 +494,12 @@ function buildS2Detail(d: DetailCollector): void {
   // 4. Bell-Keeper's Watch House (沈婆婆值班石室): pitched slate gable roof, stone chimney, doorway & window frame
   const hx = -13.2;
   const hz = -52.5;
-  addPitchedRoof(d, hx, Y + 3.78, hz, 5.6, 6.4, 1.85, 'z');
+  // Wind-hugging low-pitch coastal slate gable (salt-gale profile; stays well below the west hood sightline)
+  addPitchedRoof(d, hx, Y + 3.72, hz, 5.5, 6.2, 1.05, 'z');
+  // Carved stone gable-parapet coping bands at north & south roof ends
+  for (const sz of [-3.05, 3.05]) {
+    d.box('stone', [hx, Y + 3.84, hz + sz], [5.55, 0.24, 0.28], undefined, 1.6);
+  }
   // Coastal stone chimney stack rising from south-west rear eave (clear of west acoustic-hood aiming camera!)
   d.box('stoneDark', [hx - 2.25, Y + 4.9, hz + 2.1], [0.95, 2.6, 0.95], undefined, 1.6);
   d.box('stone', [hx - 2.25, Y + 6.28, hz + 2.1], [1.15, 0.24, 1.15], undefined, 1.4);
