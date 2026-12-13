@@ -252,7 +252,8 @@ export class LighthouseScene extends BaseScene {
   override fixedUpdate(dt: number): void {
     if (!this.ready || this.shot || this.leaving) return;
     this.soundscape?.update(dt, { indoor: false, pos: this.rig.body.position, cinematic: this.ending.active }, {
-      'sfx-lens-rotate-loop': this.cable.moving ? 0.57 : this.ending.active && this.ending.t < CH2_ENDING_T.towerOut ? 0.31 : 0,
+      'sfx-lens-rotate-loop': this.cable.moving ? 0.57
+        : this.ending.active && !this.ending.endedBy && this.ending.t < CH2_ENDING_T.towerOut ? 0.31 : 0,
     });
     if (!this.ending.active) {
       if (this.cable.moving) this.ride(dt);

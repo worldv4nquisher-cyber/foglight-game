@@ -425,7 +425,7 @@ export class BellTowerScene extends BaseScene {
     }, {
       'sfx-beam-hum-loop': p.baseBeamActive && !p.ignitionReady && !p.lampLit ? 0.31 : 0,
       'sfx-ignite-ready-loop': p.ignitionReady && !p.lampLit ? 0.53 : 0,
-      'sfx-lens-rotate-loop': this.ending.active && this.ending.t < CH3_ENDING_T.chapelVision ? 0.28 : 0,
+      'sfx-lens-rotate-loop': this.ending.active && !this.ending.endedBy && this.ending.t < CH3_ENDING_T.chapelVision ? 0.28 : 0,
     });
     if (events.counterweightJustFreed) {
       this.playSfx('sfx-beam-connect', 0.55);
