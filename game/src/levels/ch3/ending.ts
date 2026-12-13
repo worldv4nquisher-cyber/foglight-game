@@ -91,6 +91,10 @@ export class Ch3Ending {
     return this.player.t;
   }
 
+  get lensRotating(): boolean {
+    return this.active && !this.endedBy && this.t < CH3_ENDING_T.chapelVision;
+  }
+
   get shot(): string | null {
     return this.player.t >= CH3_ENDING_T.chapelVision ? (shotAt(this.shots, this.player.t)?.name ?? null) : null;
   }

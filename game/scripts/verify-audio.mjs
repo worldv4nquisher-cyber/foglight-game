@@ -163,7 +163,11 @@ test('混音：随位置平滑推拉而非重起；演出压低环境，机关�
   const audio = new AudioSystem(ctx);
   const scene = Ambience.forScene({ audio, assets: { getAudio: key => ({ key, duration: 8 }) } }, 'ch3-s1');
   const ctxAt = (z, water) => ({ pos: { x: 0, y: 2, z }, indoor: false, water });
+  for (const [key, volume] of scene.initialMix(ctxAt(5, 0))) scene.startLoop(key, volume);
+  const initial = ctx.sources.length;
+  assert.ok(initial > 0);
   scene.update(0.1, ctxAt(5, 0));
+  assert.equal(ctx.sources.length, initial, '首次物理更新复用进场时已起播的环境音');
   const wave = ctx.sources.find(s => s.buffer.key === 'amb-waves-near');
   const gain = s => lastRamp(s.out[0].gain)[1];
   const outside = gain(wave);
@@ -659,7 +663,8 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   ev.on('sfx:loop', (e) => log.push(['loop', e.id, e.fadeIn]));
   ev.on('sfx:loopStop', (e) => log.push(['stop', e.id, e.fadeOut]));
   ev.on('sfx:play', (e) => log.push(['play', e.id]));
-  const a = new Ambience(ev, AMBIENCE.s2, { rng: () => 0 });
+  let cinematic = false;
+  const a = new Ambience(ev, AMBIENCE.s2, { rng: () => 0, cinematic: () => cinematic });
   const out = { indoor: false, pos: { x: 8, y: 0, z: 5 } };
   a.update(0.1, out);
   assert.deepEqual(log.splice(0), [['loop', 'amb-rain-light', undefined], ['loop', 'amb-eaves-drip', undefined], ['loop', 'amb-waves-far', undefined], ['loop', 'amb-wind-soft', undefined]]);
@@ -676,6 +681,15 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   log.length = 0;
   a.update(0.5, out);
   assert.ok(log.some((e) => e[0] === 'play' && e[1] === 'amb-foghorn-far'));
+  const rain = a.playing.get('amb-rain-light');
+  cinematic = true;
+  log.length = 0;
+  a.update(91, out);
+  assert.ok(a.playing.get('amb-rain-light') < rain);
+  assert.equal(log.length, 0, '演出期间不触发随机雾号，也不重启循环');
+  cinematic = false;
+  a.update(0.1, out);
+  assert.equal(a.playing.get('amb-rain-light'), rain);
   const b = new Ambience(ev, AMBIENCE.s3, { rng: () => 0.5 });
   log.length = 0;
   b.update(0.1, { indoor: true, pos: { x: 0, y: -100, z: 0 } });

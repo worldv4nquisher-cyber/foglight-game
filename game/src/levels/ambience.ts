@@ -188,6 +188,17 @@ export class Ambience {
     this.events.emit('sfx:play', { id, volume, rate, pan, optional: true });
   }
 
+  initialMix(c: AmbienceCtx): [string, number][] {
+    return Object.entries(this.spec.mix(c));
+  }
+
+  startLoop(id: string, volume: number): void {
+    if (!volume || this.playing.has(id)) return;
+    const fadeIn = id.startsWith('amb-') ? AMBIENCE_XFADE_SEC : 0.18;
+    this.events.emit('sfx:loop', this.started ? { id, volume, fadeIn } : { id, volume });
+    this.playing.set(id, volume);
+  }
+
   update(dt: number, c: AmbienceCtx, machinery: Record<string, number> = {}): void {
     const want = this.spec.mix(c);
     const cinematic = c.cinematic ?? this.cinematic?.();
@@ -201,14 +212,11 @@ export class Ambience {
     for (const [id, volume] of Object.entries(want)) {
       if (!volume) continue;
       const prev = this.playing.get(id);
-      if (prev === undefined) {
-        const fadeIn = id.startsWith('amb-') ? AMBIENCE_XFADE_SEC : 0.18;
-        this.events.emit('sfx:loop', this.started ? { id, volume, fadeIn } : { id, volume });
-      } else {
-        if (Math.abs(prev - volume) < 0.01) continue;
+      if (prev === undefined) this.startLoop(id, volume);
+      else if (Math.abs(prev - volume) >= 0.01) {
         this.events.emit('sfx:level', { id, volume });
+        this.playing.set(id, volume);
       }
-      this.playing.set(id, volume);
     }
     this.started = true;
     if (cinematic) return;

@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { manifest } from '@/assets/manifest';
 import { t } from '@/content/text';
-import { CH2_ENDING_T } from '@/content/cutscenes/ch2Ending';
 import type { Game } from '@/core/Game';
-import { Ambience } from '@/levels/ambience';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
 import { playFoley } from '@/systems/audio/foley';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
@@ -78,6 +77,10 @@ export class LighthouseScene extends BaseScene {
     this.art = new LighthouseArt(this.physics);
   }
 
+  private get listener(): AmbienceCtx {
+    return { indoor: false, pos: this.rig.body.position };
+  }
+
   override async enter(): Promise<void> {
     if (!this.shot) await this.game.assets.loadEntries(assets);
     this.rig = createPlayer(this.game, this.physics, v(stage.spawn), () => this.follow.moveYaw);
@@ -97,9 +100,13 @@ export class LighthouseScene extends BaseScene {
     this.physics.onFallOut = () => { void this.rig.controller.teleportTo(v(this.recall)); };
     this.game.ui.hud.show();
     this.game.ui.hud.setLocation(t(stage.titleKey));
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch2-s3');
+    const ambient = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
       switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
-      this.soundscape = Ambience.forScene(this.game, 'ch2-s3');
+      for (const [id, volume] of ambient) {
+        this.soundscape?.startLoop(id, volume);
+      }
     }
     this.ending = new Ch2Ending({
       game: this.game,
@@ -251,9 +258,9 @@ export class LighthouseScene extends BaseScene {
 
   override fixedUpdate(dt: number): void {
     if (!this.ready || this.shot || this.leaving) return;
-    this.soundscape?.update(dt, { indoor: false, pos: this.rig.body.position, cinematic: this.ending.active }, {
+    this.soundscape?.update(dt, { ...this.listener, cinematic: this.ending.active }, {
       'sfx-lens-rotate-loop': this.cable.moving ? 0.57
-        : this.ending.active && !this.ending.endedBy && this.ending.t < CH2_ENDING_T.towerOut ? 0.31 : 0,
+        : this.ending.lensRotating ? 0.31 : 0,
     });
     if (!this.ending.active) {
       if (this.cable.moving) this.ride(dt);

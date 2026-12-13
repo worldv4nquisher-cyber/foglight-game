@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
-import { Ambience } from '@/levels/ambience';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
 import { t } from '@/content/text';
-import { CH3_ENDING_T } from '@/content/cutscenes/ch3Ending';
 import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
 import { gameplay } from '@/config/gameplay';
 import { disposeObject3D } from '@/core/dispose';
@@ -116,6 +115,10 @@ export class BellTowerScene extends BaseScene {
     this.cleanups.push(() => this.follow.dispose());
   }
 
+  private get listener(): AmbienceCtx {
+    return { indoor: true, pos: this.rig.body.position, water: this.puzzles.wellWaterLevel };
+  }
+
   override async enter(): Promise<void> {
     await this.game.assets.loadEntries(BELL_TOWER_ART_ENTRIES);
 
@@ -155,9 +158,13 @@ export class BellTowerScene extends BaseScene {
       this.game.ui.hud.toast(t('ch1.common.tide_return'));
     };
 
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch3-s3');
+    const AMBIENT = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
       switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
-      this.soundscape = Ambience.forScene(this.game, 'ch3-s3');
+      for (const [key, volume] of AMBIENT) {
+        this.soundscape?.startLoop(key, volume);
+      }
     }
 
     this.ending = new Ch3Ending({
@@ -420,12 +427,10 @@ export class BellTowerScene extends BaseScene {
     }
     const events = this.puzzles.fixedUpdate(dt);
     const p = this.puzzles;
-    this.soundscape?.update(dt, {
-      indoor: true, pos: this.rig.body.position, water: p.wellWaterLevel, cinematic: this.ending.active,
-    }, {
+    this.soundscape?.update(dt, { ...this.listener, cinematic: this.ending.active }, {
       'sfx-beam-hum-loop': p.baseBeamActive && !p.ignitionReady && !p.lampLit ? 0.31 : 0,
       'sfx-ignite-ready-loop': p.ignitionReady && !p.lampLit ? 0.53 : 0,
-      'sfx-lens-rotate-loop': this.ending.active && !this.ending.endedBy && this.ending.t < CH3_ENDING_T.chapelVision ? 0.28 : 0,
+      'sfx-lens-rotate-loop': this.ending.lensRotating ? 0.28 : 0,
     });
     if (events.counterweightJustFreed) {
       this.playSfx('sfx-beam-connect', 0.55);

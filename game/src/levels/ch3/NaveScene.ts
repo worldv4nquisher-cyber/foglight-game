@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
-import { Ambience } from '@/levels/ambience';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
 import { playFoley } from '@/systems/audio/foley';
 import { t } from '@/content/text';
 import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
@@ -102,6 +102,10 @@ export class NaveScene extends BaseScene {
     this.soundscape?.play(key, volume);
   }
 
+  private get listener(): AmbienceCtx {
+    return { indoor: false, pos: this.rig.body.position, water: this.puzzles.waterLevel };
+  }
+
   override async enter(): Promise<void> {
     await this.game.assets.loadEntries(NAVE_ART_ENTRIES);
 
@@ -147,9 +151,13 @@ export class NaveScene extends BaseScene {
     this.physics.killY = -1.6;
     this.physics.onFallOut = () => void this.rig.controller.teleportTo(v(CLOISTER_SAFE));
 
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch3-s1');
+    const AMBIENT = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
       switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
-      this.soundscape = Ambience.forScene(this.game, 'ch3-s1');
+      for (const [key, vol] of AMBIENT) {
+        this.soundscape?.startLoop(key, vol);
+      }
     }
 
     this.game.ui.hud.show();
@@ -408,7 +416,7 @@ export class NaveScene extends BaseScene {
     }
 
     const events = this.puzzles.fixedUpdate(dt);
-    this.soundscape?.update(dt, { indoor: false, pos: this.rig.body.position, water: this.puzzles.waterLevel }, {
+    this.soundscape?.update(dt, this.listener, {
       'sfx-raft-push-loop': this.puzzles.bargeMoving ? 0.55 : 0,
       'sfx-beam-hum-loop': this.puzzles.beamActive && !this.puzzles.gateOpen ? 0.36 : 0,
     });

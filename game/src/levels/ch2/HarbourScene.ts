@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
-import { Ambience } from '@/levels/ambience';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
 import { playFoley } from '@/systems/audio/foley';
 import { t } from '@/content/text';
 import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
@@ -76,6 +76,12 @@ export class HarbourScene extends BaseScene {
     this.cleanups.push(() => this.follow.dispose());
   }
 
+  private get listener(): AmbienceCtx {
+    const pos = this.rig.body.position;
+    const water = pos.z >= WATER_SEAM ? this.puzzles.outer.level : this.puzzles.inner.level;
+    return { indoor: false, pos, water };
+  }
+
   override async enter(): Promise<void> {
     await this.game.assets.loadEntries(HARBOUR_ASSETS);
     this.rig = createPlayer(this.game, this.physics, v(this.spawn), () => this.follow.moveYaw);
@@ -108,12 +114,14 @@ export class HarbourScene extends BaseScene {
     this.scene.add(this.rain);
     this.entities.add(this.rig.entity);
     this.rig.visual.visible = !this.shot;
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch2-s1');
+    const ambient = this.soundscape?.initialMix(this.listener) ?? [];
     this.physics.killY = -4;
     this.physics.onFallOut = () => { void this.recall(); };
     this.puzzles.tides.onRecall = () => this.recall();
-    if (!this.shot) {
-      switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
-      this.soundscape = Ambience.forScene(this.game, 'ch2-s1');
+    if (!this.shot) switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
+    for (const [key, volume] of ambient) {
+      this.soundscape?.startLoop(key, volume);
     }
     this.game.ui.hud.show();
     this.game.ui.hud.setLocation(t('ch2.loc.s1'));
@@ -299,9 +307,7 @@ export class HarbourScene extends BaseScene {
     if (p.sailing && Math.floor(progress * 3) !== Math.floor(p.boatProgress * 3)) {
       playFoley(this.game.audio, 'oar', 0.54, 0.9);
     }
-    const pos = this.rig.body.position;
-    const water = pos.z >= WATER_SEAM ? p.outer.level : p.inner.level;
-    this.soundscape?.update(dt, { indoor: false, pos, water }, {
+    this.soundscape?.update(dt, this.listener, {
       'sfx-lens-rotate-loop': p.craneMoving ? 0.48 : 0,
     });
     this.crate.enabled = p.crane === 'landed';

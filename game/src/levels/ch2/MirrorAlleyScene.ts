@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { manifest } from '@/assets/manifest';
 import { t } from '@/content/text';
 import type { Game } from '@/core/Game';
-import { Ambience } from '@/levels/ambience';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
@@ -72,6 +72,10 @@ export class MirrorAlleyScene extends BaseScene {
     this.art = new MirrorAlleyArt(this.physics);
   }
 
+  private get listener(): AmbienceCtx {
+    return { indoor: false, pos: this.rig.body.position };
+  }
+
   override async enter(): Promise<void> {
     if (!this.shot) await this.game.assets.loadEntries(assets);
     this.rig = createPlayer(this.game, this.physics, v(this.spawn), () => this.follow.moveYaw);
@@ -93,9 +97,13 @@ export class MirrorAlleyScene extends BaseScene {
     this.game.ui.hud.show();
     this.game.ui.hud.el.classList.add('ch2-mirror-hud');
     this.game.ui.hud.setLocation(t('ch2.loc.s2'));
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch2-s2');
+    const ambient = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
       switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
-      this.soundscape = Ambience.forScene(this.game, 'ch2-s2');
+      for (const [id, volume] of ambient) {
+        this.soundscape?.startLoop(id, volume);
+      }
     }
     this.ready = true;
     this.follow.snap();
@@ -209,7 +217,7 @@ export class MirrorAlleyScene extends BaseScene {
       if (this.adjusting === null) this.explore();
       else this.adjust(this.adjusting);
     }
-    this.soundscape?.update(dt, { indoor: false, pos: this.rig.body.position }, {
+    this.soundscape?.update(dt, this.listener, {
       'sfx-beam-hum-loop': this.adjusting !== null && this.hearingBeam ? 0.34 : 0,
     });
     this.entities.fixedUpdate(dt);

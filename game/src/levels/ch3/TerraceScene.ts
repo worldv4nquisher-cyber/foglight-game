@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
-import { Ambience } from '@/levels/ambience';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
 import { t } from '@/content/text';
 import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
 import { disposeObject3D } from '@/core/dispose';
@@ -95,6 +95,10 @@ export class TerraceScene extends BaseScene {
     this.cleanups.push(() => this.follow.dispose());
   }
 
+  private get listener(): AmbienceCtx {
+    return { indoor: false, pos: this.rig.body.position, water: this.puzzles.alcoveWaterLevel };
+  }
+
   override async enter(): Promise<void> {
     await this.game.assets.loadEntries(TERRACE_ART_ENTRIES);
 
@@ -139,9 +143,13 @@ export class TerraceScene extends BaseScene {
       this.game.ui.hud.toast(t('ch1.common.tide_return'));
     };
 
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch3-s2');
+    const AMBIENT = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
       switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
-      this.soundscape = Ambience.forScene(this.game, 'ch3-s2');
+      for (const [key, vol] of AMBIENT) {
+        this.soundscape?.startLoop(key, vol);
+      }
     }
 
     this.game.ui.hud.show();
@@ -504,7 +512,7 @@ export class TerraceScene extends BaseScene {
     }
 
     const events = this.puzzles.fixedUpdate(dt);
-    this.soundscape?.update(dt, { indoor: false, pos: this.rig.body.position, water: this.puzzles.alcoveWaterLevel });
+    this.soundscape?.update(dt, this.listener);
     this.colliders.sync(this.puzzles);
 
     if (events.alcoveJustDrained) {
