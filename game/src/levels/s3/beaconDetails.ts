@@ -26,14 +26,18 @@ function bridge(batch: CoastalCraft): void {
 const wall = (y: number) => THREE.MathUtils.lerp(S3.tower.rBase, S3.tower.rTop, (y - 0.95) / (21.4 - 0.95));
 const bands = [[5.24, 5.58, sea], [15.12, 16.7, red], [18.17, 19.18, red]] as const;
 
-/** From the beach only the broad stripes resolve. Keep the opening shot on the same tower. */
-export function buildDistantDaymark(tower: THREE.Object3D): void {
+/** The distant GLB omits the interactive door, exposing the sky through the entry. */
+export function buildDistantBeacon(tower: THREE.Object3D, view: 'beach' | 'silhouette'): void {
   const batch = new CoastalCraft();
-  for (const [bottom, top, tone] of bands) {
-    batch.put(new THREE.CylinderGeometry(wall(top) + 0.05, wall(bottom) + 0.05, top - bottom, 32, 1, true),
-      tone, [0, (top + bottom) / 2, 0]);
+  const { y0, y1, w } = S3.door;
+  batch.box(tar, alongDoor(3.7, 0, (y0 + y1) / 2), [w + 0.45, y1 - y0 + 0.25, 0.12], doorAxisYaw);
+  if (view === 'beach') {
+    for (const [bottom, top, tone] of bands) {
+      batch.put(new THREE.CylinderGeometry(wall(top) + 0.05, wall(bottom) + 0.05, top - bottom, 32, 1, true),
+        tone, [0, (top + bottom) / 2, 0]);
+    }
   }
-  batch.finish(tower, 's1-far-daymark');
+  batch.finish(tower, 'far-beacon-details');
 }
 
 function daymark(batch: CoastalCraft): void {
