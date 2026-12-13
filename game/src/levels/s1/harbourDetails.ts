@@ -101,9 +101,61 @@ function cliffCrown(batch: CoastalCraft): void {
         pos.setXYZ(j, r * u * f - 0.5 * v, (h - 8) * Math.min(1, 0.59 + 0.6 * v) + 0.82 * u, 2.39 * w * f);
       }
       g.computeVertexNormals();
-      g.setIndex(Array.from({ length: pos.count }, (_, index) => index));
       batch.put(g, k % 2 ? 0x45494b : 0x4c5153, [cx, 8, z]);
     }
+  }
+}
+
+function shoreStrata(batch: CoastalCraft): void {
+  // Sheared bedding planes, with their lower lips darkened by the high water line.
+  function shale(x: number, y: number, z: number, w: number, h: number, d: number, yaw: number) {
+    const phase = x * 3.7 + z * 1.2 + y * 5;
+    const tone = y < 0.65 ? 0x343e40 : Math.sin(phase) > 0 ? 0x54595b : 0x666a6a;
+    const g = new THREE.IcosahedronGeometry(1, 1).rotateY(phase);
+    const pos = g.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i), v = pos.getY(i), a = pos.getZ(i);
+      const split = Math.sin(phase + 6 * a + 3 * u);
+      const s = w * (u + 0.23 * v + 0.093 * split);
+      const t = d * (a * (1 + 0.21 * split) + 0.16 * u);
+      const rise = THREE.MathUtils.clamp(v, -0.56, 0.52) + 0.06 * split + 0.12 * a;
+      pos.setXYZ(i, s, h * rise + s * (0.135 + 0.09 * Math.sin(z)), t);
+    }
+    g.computeVertexNormals();
+    batch.put(g.rotateY(-yaw), tone, [x, y, z]);
+  }
+
+  // Keep the layers below the walkable spine, widening only at the wet sand.
+  for (let i = 1; i < S1.ridge.length; i++) {
+    const [x, top, z] = S1.ridge[i - 1]!, [bx, end, bz] = S1.ridge[i]!;
+    const yaw = Math.atan2(bz - z, bx - x);
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < 5; k++) {
+        const f = 0.5 + 0.11 * Math.sin(k * 5 + i);
+        const edge = side * S1.ridgeWidth / 2;
+        const cx = x + (bx - x) * f - Math.sin(yaw) * edge;
+        const cz = z + (bz - z) * f + Math.cos(yaw) * edge;
+        const y = Math.min(top, end) * (0.062 + k * 0.178);
+        shale(cx, y, cz, 1.79, 0.51 + 0.1 * Math.sin(i + k), k ? 0.24 : 0.43, yaw);
+        shale(cx - 0.83 * Math.cos(yaw), y, cz - 0.83 * Math.sin(yaw), 0.61, 0.45, k ? 0.32 : 0.65, yaw);
+      }
+    }
+  }
+  // Offset clusters at the foot of the far cliff, away from the raft berth.
+  for (let i = 0; i < 13; i++) {
+    const x = -5.6 - 1.65 * i;
+    const height = 5.6 + 1.48 * Math.cos(i * 1.51) + 0.75 * Math.sin(i * 4);
+    for (let y = 0; y < height;) {
+      const thick = 0.46 + 1.36 * (0.5 + 0.5 * Math.cos(y * 3 + i));
+      shale(x + Math.sin(i + y * 1.9) * 0.51, y, 12.53, 1.82 + 0.61 * Math.cos(i + y),
+        thick * 1.55, (i > 8 ? 2.5 : 1.25) * (1 - y * 0.088), 0.19 * Math.sin(i));
+      y += thick;
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    const z = -14 + i * 2.16, h = 3.1 + 0.138 * z + 0.74 * Math.cos(z);
+    shale(-26, h * 0.44, z, 3, h * 1.4, 2.65, 1.24);
+    shale(-28.4, h, z, 2.81, h * 0.98, 3.16, 1.1);
   }
 }
 
@@ -130,7 +182,10 @@ export function buildHarbourDetails(root: THREE.Group): void {
   if (root.getObjectByName('env-pier-wood-ch1')) pier(batch);
   if (root.getObjectByName('env-unloading-shore-s1')) signalStation(batch);
   batch.finish(root, 's1-signal-station');
-  if (root.getObjectByName('env-cliff-s1')) cliffCrown(batch);
+  if (root.getObjectByName('env-cliff-s1')) {
+    cliffCrown(batch);
+    shoreStrata(batch);
+  }
   if (root.getObjectByName('env-unloading-shore-s1')) berth(batch);
   batch.finish(root, 's1-tidal-cut');
 }

@@ -359,7 +359,11 @@ await test('归岸场景细节：缺资源回退、合批、通道及光路净�
   }
   const harbour = details(S1.artNodes, buildHarbourDetails);
   clear(harbour, [S1.linkNear, S1.linkFar]);
+  for (const route of [S1.ridge, S1.reefPath]) {
+    clear(harbour, route.map(([x, y, z]) => [x, y + 0.1, z]));
+  }
   const house = details(S2.artNodes, buildKeeperDetails);
+  clear(house, [[0, 0.16, -13.35], [-0.35, 0.16, -10.2], [-1.5, 0.16, -7.2], [-3, 0.16, -4.6], [-4.1, 0.16, -2]]);
   clear(house, [S2.viewpoint.eye, S2.viewpoint.lookAt]);
   clear(house, [S2.lamps.east.map((v, i) => i === 1 ? S2.beamY : v), S2.mirrors.a, S2.mirrors.b, S2.lightLock]);
   const [x, floor, z] = S2.points.cellarShelfInteract;

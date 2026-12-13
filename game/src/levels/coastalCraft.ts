@@ -20,6 +20,7 @@ export class CoastalCraft {
     g.computeBoundingBox();
     const { min, max } = g.boundingBox!;
     const pos = g.getAttribute('position');
+    if (!g.index) g.setIndex(Array.from({ length: pos.count }, (_, i) => i));
     const colors = new Float32Array(pos.count * 3);
     const tint = new THREE.Color(tone);
     const wash = 0.94 + 0.06 * Math.sin(this.parts.length * 71);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CoastalCraft, paint, windRose, type Point } from '../coastalCraft';
-import { S2 } from './layout';
+import { S2, slopeY } from './layout';
 
 const { sea, patina, flax, tar, pine, oak, enamel, brass, bottle, red, leaf, sage } = paint;
 
@@ -80,21 +80,119 @@ function trellis(batch: CoastalCraft): void {
 }
 
 function garden(batch: CoastalCraft): void {
-  for (const bed of [S2.props.bedA!, S2.props.bedB!]) {
-    const [cx, cz, , d, h] = bed;
-    for (let i = 0; i < 12; i++) {
-      const x = cx + (i % 3 - 1) * 0.29;
-      const z = cz + (Math.floor(i / 3) - 1.5) * (d - 0.74) / 3;
-      for (let j = 0; j < 7; j++) {
-        const angle = i * 1.19 + j * 2.4;
-        const len = 0.19 + 0.042 * Math.sin(angle * 7);
-        batch.patch(j % 2 ? leaf : sage, 2, 4, (u, v) => {
-          const s = (u - 0.5) * 0.152 * Math.sin(0.05 + v * 3.02);
-          return [x + Math.sin(angle) * v * len + Math.cos(angle) * s,
-            h - 0.135 + 0.32 * Math.sin(v * 2.28) + 0.07 * Math.sin(angle) * v + Math.abs(s),
-            z + Math.cos(angle) * v * len - Math.sin(angle) * s];
+  // A bed of upright chard behind loose, curled cabbage heads.
+  for (const [bed, tall] of [[S2.props.bedA!, true], [S2.props.bedB!, false]] as const) {
+    const [cx, cz, , depth, h] = bed;
+    const rows = tall ? 5 : 3;
+    for (let i = 0; i < rows * 2; i++) {
+      const x = cx + (i % 2 ? 0.207 : -0.207) + 0.047 * Math.sin(3.7 * i);
+      const z = cz + (Math.floor(i / 2) / (rows - 1) - 0.5) * (depth - 0.78) + 0.065 * Math.cos(i * 4);
+      const size = 0.9 + 0.22 * Math.cos(i * 17);
+      if (!tall) {
+        batch.put(new THREE.SphereGeometry(0.156 * size, 11, 7).scale(0.91, 1.03, 0.91),
+          0x98ab72, [x, h + 0.074 * size, z]);
+      }
+      for (let j = 0; j < (tall ? 7 : 12); j++) {
+        const a = i * 1.19 + j * 2.4, inner = j / (tall ? 7 : 12);
+        const reach = size * (0.23 - inner * 0.22);
+        const lift = size * ((tall ? 0.37 : 0.19) + inner * 0.182 + 0.049 * Math.sin(a * 3));
+        const tone = tall ? (j % 3 ? 0x749959 : 0x934552) : inner > 0.65 ? 0xabb877 : j % 2 ? 0x54796b : sage;
+        batch.patch(tone, 6, 7, (u, v) => {
+          const s = u * 2 - 1, blade = Math.sin(0.09 + 2.25 * v);
+          const width = s * (tall ? 0.088 : 0.127) * size * blade * (1 + 0.105 * Math.sin(v * 17 + a));
+          const r = v * reach + (tall ? 0.034 : 0.121) * Math.sin(v * Math.PI) - s * s * blade * 0.051;
+          return [x + Math.sin(a) * r + Math.cos(a) * width,
+            h - 0.113 + lift * v + (1 - inner) * 0.102 * Math.sin(v * 3.5) - s * s * v * 0.053,
+            z + Math.cos(a) * r - Math.sin(a) * width];
         });
       }
+    }
+  }
+}
+
+function wallFoot(batch: CoastalCraft): void {
+  // Here the level north wall crosses the falling ground and ends beyond the turf lip.
+  const z = S2.northWall.z[0];
+  for (let x = S2.slope.x[0]; x < 15.6; x += 0.49) {
+    const height = 0.37 - slopeY(x) + Math.max(0, x - 13) * 0.51;
+    batch.box(0x474c50, [x, 0.075 - height / 2, z + 0.26], [0.58, height, 0.55]);
+    for (let k = 0; k < 3; k++) {
+      const y = 0.08 - height * (0.2 + k * 0.31);
+      const g = new THREE.DodecahedronGeometry(1).scale(0.48, height * 0.32, 0.43 + k * 0.28);
+      g.rotateY(0.23 * Math.cos(x + k));
+      batch.put(g, k ? 0x464d4e : 0x596258, [x, y, z + 0.023]);
+    }
+  }
+}
+
+function verges(batch: CoastalCraft): void {
+  let seed = 2741;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  function tuft(x: number, z: number, height: number) {
+    for (let k = 0; k < 8; k++) {
+      const a = k * 2.4 + x, lean = 0.05 + random() * height;
+      const h = height * (0.44 + random() * 0.56);
+      batch.patch(k % 3 ? leaf : random() > 0.5 ? sage : 0xb29c64, 1, 2, (u, v) => {
+        const s = (u - 0.5) * 0.04 * (1.05 - v);
+        return [x + Math.cos(a) * v * lean + Math.sin(a) * s - v * v * 0.096,
+          -0.052 + h * Math.sin(v * 1.93) + v * 0.05, z + Math.sin(a) * v * lean - Math.cos(a) * s];
+      });
+    }
+  }
+
+  // Irregular exposed earth and chips between the turf and the two courses of flagstones.
+  function gravel(x: number, z: number, r: number, tone: number, top: number) {
+    const aspect = 0.45 + random() * 0.54;
+    batch.patch(tone, 7, 2, (u, v) => {
+      const a = u * 2 * Math.PI;
+      const w = r * (v === 1 ? 0.02 : 1 - v * 0.38) * (1 + 0.18 * Math.sin(3 * a + x * 5));
+      return [x + w * Math.cos(a), top - (1 - v) ** 3 * 0.081, z + w * Math.sin(a) * aspect];
+    });
+  }
+  function path(points: [number, number][], halfWidth: number) {
+    for (let i = 1; i < points.length; i++) {
+      const [x, z] = points[i - 1]!, [bx, bz] = points[i]!;
+      const dx = bx - x, dz = bz - z, length = Math.hypot(dx, dz);
+      for (const side of [-1, 1]) {
+        for (let t = 0; t < 1; t += 0.17 / length) {
+          const edge = side * (halfWidth + random() * 0.21);
+          const px = x + t * dx - dz / length * edge, pz = z + t * dz + dx / length * edge;
+          gravel(px, pz, 0.14 + random() * 0.23, random() < 0.5 ? 0x5e5749 : 0x504b40, 0.012 + random() * 0.007);
+          gravel(px + random() * 0.32 - 0.16, pz + 0.11, 0.036 + random() * 0.092,
+            random() < 0.4 ? 0x8a8270 : 0x5f686a, 0.026 + random() * 0.017);
+          if (random() < 0.35) tuft(px - side * dz / length * 0.226, pz + side * dx / length * 0.226, random() * 0.17 + 0.068);
+        }
+      }
+    }
+  }
+  path([[0, -13.35], [-0.35, -10.2], [-1.5, -7.2], [-3, -4.6], [-4.1, -2]], 0.525);
+  path([[-1, -11.6], [-3.6, -10.6], [-6.6, -9.4], [-9, -8.3]], 0.45);
+  path([[-6.2, 5.15], [-3.6, 5.2], [0.62, 5.2], [0.62, 4]], 0.45);
+
+  // Clumps of salt grass collect at the foot of the house, walls and raised beds.
+  for (const [x, z, dx, dz] of [[-3, -2.36, 4.2, 0], [-5.86, -7.92, 0, 5.8],
+    [0.98, -10.36, 0, 5.4], [2.47, -10.5, 0, 5.7], [-14.3, -7.27, 4.45, 0],
+    [-14.2, 8.81, 4.3, 0], [-14.3, -7.3, 0, 16]] as const) {
+    for (let t = 0; t < 1; t += 0.165 / Math.hypot(dx, dz)) {
+      const px = x + dx * t + random() * 0.38 - 0.19, pz = z + dz * t + random() * 0.38 - 0.19;
+      gravel(px, pz, 0.14 + 0.22 * random(), 0x444939, 0.018 + random() * 0.025);
+      if (random() < 0.79) tuft(px, pz, 0.14 + random() * 0.32);
+    }
+  }
+  // Break up the verge with patches of small pale flowers between the stones.
+  for (const [x, z] of [[0.62, -8.72], [0.75, -5.15], [-1.88, -2.68], [-5.39, -6.62],
+    [-5.14, -3.54], [2.72, -3.6], [3.94, -1.82]] as const) {
+    for (let i = 0; i < 19; i++) {
+      const px = x + random() * 0.72 - 0.36, pz = z + random() * 1.36 - 0.68;
+      const h = 0.13 + random() * 0.17;
+      tuft(px, pz, h * 0.71);
+      if (i % 3) continue;
+      batch.rod(leaf, [px, -0.05, pz], [px - 0.06, h, pz], 0.006, 4);
+      batch.put(new THREE.SphereGeometry(0.039, 6, 4).scale(1, 0.61, 1),
+        i % 2 ? 0xc59789 : enamel, [px - 0.06, h, pz]);
     }
   }
 }
@@ -167,16 +265,19 @@ function home(batch: CoastalCraft): void {
 
 export function buildKeeperDetails(root: THREE.Group): void {
   const batch = new CoastalCraft();
+  const terrain = root.getObjectByName('env-clifftop-s2');
   if (root.getObjectByName('env-keeper-house-ch1')) {
     elevation(batch);
     trellis(batch);
     batch.finish(root, 's2-storm-trim');
   }
+  if (terrain) wallFoot(batch);
   if (root.getObjectByName('env-repair-yard-s2')) {
     garden(batch);
+    if (terrain) verges(batch);
     yard(batch);
-    batch.finish(root, 's2-garden-and-rigging');
   }
+  batch.finish(root, 's2-garden-and-rigging');
   if (root.getObjectByName('env-keeper-house-ch1-interior')) {
     home(batch);
     batch.finish(root, 's2-keepers-belongings');
