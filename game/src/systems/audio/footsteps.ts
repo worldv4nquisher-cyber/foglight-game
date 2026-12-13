@@ -126,7 +126,7 @@ export class Footsteps extends Component {
       const sound = this.bank.resolve(`sfx-step-${kind}`);
       if (!sound) return;
       this.game.audio.playBuffer(sound.buffer, sound.volume * volume * amount, rate,
-        (ctx, input, bus) => this.rooms.connect(ctx, input, bus, side * 0.09, room));
+        (ctx, input, bus) => this.rooms.connect(ctx, input, bus, side * 0.09, kind, room));
     };
     play(material, 1 - splash * 0.75);
     if (splash > 0) play('wet', splash);

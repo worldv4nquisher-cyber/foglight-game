@@ -91,6 +91,9 @@ class FakeContext {
   createConvolver() {
     return new FakeNode(this, 'convolver');
   }
+  createBiquadFilter() {
+    return Object.assign(new FakeNode(this, 'filter'), { frequency: new FakeParam(), Q: new FakeParam(), gain: new FakeParam() });
+  }
   createBuffer(channels, length) {
     const data = Array.from({ length: channels }, () => new Float32Array(length));
     return { length, getChannelData: (i) => data[i] };
@@ -597,9 +600,40 @@ test('脚步：只在落脚帧播放，左右脚交替；湿地叠水声，房�
   step(null);
   step(null);
   assert.equal(ctx.sources.length, 4, '落地冲击只响一次');
-  assert.ok(ctx.sources[3].out[0].out[1].buffer.length > room.buffer.length);
+  const [landingEQ] = ctx.sources[3].out[0].out;
+  assert.ok(landingEQ.out[1].buffer.length > room.buffer.length);
   f.onDetach();
   assert.ok(room.disconnected);
+});
+
+test('脚步：中殿石木起音不延迟，分别抑制共振，长尾不重复首击', () => {
+  const zone = { room: 'nave', surface: 'stone' };
+  const { ctx, rig, f } = footRig(() => zone);
+  rig.animator = { footContact: 'left' };
+  f.update(0.2);
+  zone.surface = 'wood';
+  rig.animator.footContact = 'right';
+  f.update(0.2);
+  const [stone, wood] = ctx.sources.map((src) => {
+    const [volume] = src.out;
+    const [attack, body] = volume.gain.events;
+    assert.equal(attack[2], ctx.currentTime);
+    assert.ok(attack[1] > 0 && attack[1] < body[1]);
+    assert.ok(body[2] > attack[2] && body[2] - attack[2] < 0.04);
+    const [eq] = volume.out;
+    assert.equal(eq.type, 'peaking');
+    assert.ok(eq.gain.value < 0);
+    return eq;
+  });
+  assert.ok(stone.frequency.value > wood.frequency.value);
+  const [, body, toe, , scuff] = ctx.sources[0].out[0].gain.events;
+  assert.ok(toe[1] < body[1] && scuff[1] > body[1], '石面减轻第二下硬击，保留摩擦');
+  assert.ok(stone.out[0].pan.value < 0 && wood.out[0].pan.value > 0);
+  assert.equal(stone.out[1], wood.out[1]);
+  const ir = stone.out[1].buffer.getChannelData(0);
+  assert.ok(ir.every((v) => Math.abs(v) < 0.04), '没有独立敲击脉冲');
+  assert.ok(ir.slice(ctx.sampleRate * 0.4).some((v) => v !== 0), '仍有空间尾音');
+  f.onDetach();
 });
 
 test('脚步：无动画按距离计步；离地 / busy 不响；材质按碰撞体名 / 室内 / 场景默认', () => {
