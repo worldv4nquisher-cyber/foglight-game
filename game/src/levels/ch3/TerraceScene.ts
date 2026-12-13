@@ -12,7 +12,7 @@ import { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
-import { buildChapelIsland } from './chapel';
+import { buildChapelIsland, inWatchHouse } from './chapel';
 import { STAGES, VIEWS, type Point } from './layout';
 import type { Ch3Travel } from './NaveScene';
 import {
@@ -134,6 +134,7 @@ export class TerraceScene extends BaseScene {
     );
     this.rig.entity.add(new Footsteps(this.game, this.rig, 'ch3-s2', (p, ground) => {
       if (ground === this.colliders.spectralBridgeDeck) return { surface: 'wood' };
+      if (inWatchHouse(p)) return { room: 'short' };
       if (this.puzzles.inAlcove(p) && p.y < ALCOVE_STAIR_TOP[1]) {
         return { room: 'tower', waterLevel: this.puzzles.alcoveWaterLevel, damp: true };
       }

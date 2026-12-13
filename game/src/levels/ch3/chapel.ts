@@ -280,9 +280,16 @@ function buildS1SunkenNave(w: Whitebox, playableS1: boolean, piers: Whitebox, fo
   }
 }
 
+const watchHouse = { x: -13.2, y: 11, z: -52.5 };
+
+export function inWatchHouse(p: THREE.Vector3): boolean {
+  const { x, y, z } = watchHouse;
+  return p.y >= y && p.y < y + 3.6 && p.x > x - 2.3 && p.x < x + 2.1 && Math.abs(p.z - z) < 2.6;
+}
+
 function buildS2BellTerrace(w: Whitebox, playableS2: boolean): void {
   const g = w.root;
-  const Y = 11.0;
+  const { x: hx, y: Y, z: hz } = watchHouse;
 
   // Main Bell Terrace Plateau (x = -18..+18, z = -46..-62, y = 11.0)
   w.floor(g, [0, Y, -54.0], 36.0, 16.4, WALK);
@@ -305,7 +312,6 @@ function buildS2BellTerrace(w: Whitebox, playableS2: boolean): void {
   }
 
   // West: Old Bell-Keeper's Watch House (沈婆婆值班石室, walkable interior)
-  const hx = -13.2, hz = -52.5;
   w.box(g, [hx - 2.3, Y + 1.8, hz], [0.45, 3.6, 5.6], STONE_DARK, true);
   w.box(g, [hx, Y + 1.8, hz - 2.6], [4.6, 3.6, 0.45], STONE_DARK, true);
   w.box(g, [hx, Y + 1.8, hz + 2.6], [4.6, 3.6, 0.45], STONE_DARK, true);
