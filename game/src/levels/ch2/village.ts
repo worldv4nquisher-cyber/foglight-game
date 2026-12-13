@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { v, Whitebox } from './geometry';
 import { CABLE_FROM, CABLE_TO, TERRACES, type Point } from './layout';
-import { dressVessel, FOREDECK_START, SHIP_STATIONS, shipOpening } from './harbourVessel';
+import { dressVessel, FOREDECK_START, hullPoint, SHIP_STATIONS, shipOpening } from './harbourVessel';
 import { distantRelay } from './mirrorAlleyArt';
 import { marketCanvas } from './canvas';
 import { WATER_SEAM } from './harbour';
@@ -182,6 +182,19 @@ function landing(w: Whitebox, playable: boolean): void {
   w.floor(g, [5.8, 11, -43.08], 3.2, 2.28, WALK);
 }
 
+// Follow the curved gunwale at deck height and meet the straight lower hull at its seam.
+function bowPanel(side: number, from: Point, to: Point): THREE.BufferGeometry {
+  const vertices: number[] = [];
+  const seam = (z: number): Point => v(from).lerp(v(to), (z - from[2]) / (to[2] - from[2])).toArray();
+  for (let z = from[2]; z < to[2]; z += 0.5) {
+    const end = z + 0.5;
+    const a = hullPoint(side, z, 0), b = hullPoint(side, end, 0);
+    const c = hullPoint(side, z, 0.09), d = hullPoint(side, end, 0.09);
+    vertices.push(...quad(a, c, d, b), ...quad(c, seam(z), seam(end), d));
+  }
+  return surface(vertices);
+}
+
 function vessel(w: Whitebox, playable: boolean, mirrorAlley: boolean): void {
   const ship = w.group();
   ship.name = 'north-herring';
@@ -198,7 +211,9 @@ function vessel(w: Whitebox, playable: boolean, mirrorAlley: boolean): void {
         if (shipOpening(side, i, band)) continue;
         const a = shell(side, band, stations[i]!), b = shell(side, band + 1, stations[i]!);
         const c = shell(side, band + 1, stations[i + 1]!), d = shell(side, band, stations[i + 1]!);
-        const panel = surface(side > 0 ? quad(d, c, b, a) : quad(a, b, c, d));
+        const panel = (playable || mirrorAlley) && band === 0 && d[2] > FOREDECK_START
+          ? bowPanel(side, b, c)
+          : surface(side > 0 ? quad(d, c, b, a) : quad(a, b, c, d));
         panel.userData.twoSided = true;
         w.shape(ship, panel, plate[band]!, [0, 0, 0], [1, 1, 1], true, undefined, !playable && !mirrorAlley);
         if (!playable && !mirrorAlley && band === 1) w.beam(ship, a, d, 0.13, 0x967374);

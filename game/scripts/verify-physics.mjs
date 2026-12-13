@@ -1131,6 +1131,16 @@ test('北鲱号：峡口与镜巷都能从侧道走到船头，贴合翘起的�
       for (const [x, z] of route) approach(x, z);
       approach(0, 32, true);
       for (const [x, z] of route.reverse()) approach(x, z);
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Vector3(...hullPoint(side, 17.75, 0));
+        const start = rail.clone().add(new THREE.Vector3(-side, 0, 0));
+        place(env, ship.localToWorld(start));
+        const target = ship.localToWorld(rail);
+        for (let i = 0; i < 60; i++) walk(env, target.clone().sub(body.position), WALK, DT);
+        const p = local();
+        const gap = Math.abs(hullPoint(side, p.z, 0)[0] - p.x);
+        assert.ok(body.onGround && Math.abs(gap - body.radius) < 0.1, `前甲板侧舷边界错位：${gap}`);
+      }
     } finally {
       physics.clear();
       world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
