@@ -5,9 +5,9 @@ import type { TextId } from '@/content/text';
  * 第三章「沉钟屿」结尾演出时间轴数据：t = 0 = 顶层灯室亲手拉杆点灯那一帧。
  * 0:00–0:03.5   灯室暖琥珀光涌满菲涅尔透镜，主雾钟在风中余震一声
  * 0:03.5–0:14.0 暖光束扫过半沉环形礼拜堂：浓雾退开，水下与残拱间短暂浮现昔日完好礼拜堂屋顶、风灯石廊与出海渔船虚影
- * 0:14.0–0:22.5 镜头转望南方海雾：归岸岛与裂湾村两座灯塔的暖光同时在远处可见，三灯连成微弱稳定的光弧（「灯亮了。」）
- * 0:22.5–0:32.0 镜头缓缓转往北方外海：雾口裂开，露出浮冰与更孤高冷白的远塔剪影（「……还有最后几座。」）
- * 0:32.0–0:41.0 拉远收束并缓淡出至黑场 → 第三章结束页（「就算海那头什么都没有了，我也要把它们点亮。」）
+ * 0:14.0–0:22.5 镜头转望南方海雾：归岸岛与裂湾村两座灯塔的暖光同时在远处可见，三灯连成微弱稳定的光弧
+ * 0:22.5–0:32.0 镜头缓缓转往北方外海：雾口裂开，露出浮冰与更孤高冷白的远塔剪影
+ * 0:32.0–0:41.0 拉远收束并缓淡出至黑场 → 第三章结束页
  */
 export const CH3_ENDING_ID = 'ch3-ending';
 
@@ -22,9 +22,9 @@ export const CH3_ENDING_T = Object.freeze({
   threeLights: 14.0,
   litLine: 15.2,
   northIce: 22.5,
-  lastFewLine: 24.0,
+  homewardLine: 24.0,
   pullBack: 32.0,
-  evenIfEmptyLine: 32.6,
+  keepTheLightsLine: 32.6,
   fadeOut: 37.5,
   black: 41.0,
   end: 42.0,
@@ -35,8 +35,8 @@ export const CH3_FOG_OPEN_K = 0.54;
 
 export const CH3_ENDING_SUBTITLES: readonly SubtitleCue[] = Object.freeze([
   { at: CH3_ENDING_T.litLine, id: 'ch3.outro.lit' as TextId, duration: 4.2 },
-  { at: CH3_ENDING_T.lastFewLine, id: 'ch3.outro.last_few' as TextId, duration: 5.0 },
-  { at: CH3_ENDING_T.evenIfEmptyLine, id: 'ch3.outro.even_if_empty' as TextId, duration: 5.6 },
+  { at: CH3_ENDING_T.homewardLine, id: 'ch3.outro.homeward' as TextId, duration: 5.0 },
+  { at: CH3_ENDING_T.keepTheLightsLine, id: 'ch3.outro.keep_the_lights' as TextId, duration: 5.6 },
 ]);
 
 export const CH3_ENDING_CUE_LIST = Object.freeze([

@@ -153,7 +153,12 @@ export class MainMenu {
 
   refresh(): void {
     // 无存档（或存档坏了）不显示「继续」
-    this.continueBtn.hidden = !this.game.save.canContinue;
+    const save = this.game.save;
+    const progress = save.lastSave;
+    this.continueBtn.hidden = !save.canContinue;
+    this.continueBtn.textContent = t(
+      progress?.chapterId === 'ch3' && progress.chapterComplete ? 'ui.menu.completed_game' : 'ui.menu.continue',
+    );
     // 主按钮只用一个（style-guide §6）：有存档时是「继续」，否则是「新游戏」
     this.el.querySelector('[data-act="new"]')!.classList.toggle('primary', !this.game.save.canContinue);
     const msg = device.desktopOnlyBlocked ? null : this.game.save.menuNotice;
@@ -177,8 +182,7 @@ export class MainMenu {
   private openCredits(): void {
     this.home.hidden = true;
     this.credits.onBack = () => this.backToHome();
-    const ch = this.game.save.lastSave?.chapterId;
-    this.credits.show(ch === 'ch3' ? 'ch3' : ch === 'ch2' ? 'ch2' : 'ch1');
+    this.credits.show();
   }
 
   private async onNewGame(): Promise<void> {

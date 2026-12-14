@@ -14,7 +14,7 @@ export class ChapterEnd {
   private inner: HTMLDivElement;
   private art: HTMLDivElement;
   private titleEl: HTMLHeadingElement;
-  private tbcEl: HTMLParagraphElement;
+  private statusEl: HTMLParagraphElement;
   private primaryBtn: HTMLButtonElement;
   private toMenuBtn: HTMLButtonElement;
   private chapter: EndChapter = 'ch1';
@@ -32,7 +32,7 @@ export class ChapterEnd {
         <div class="chapter-end-art" role="img"><span class="chapter-end-art-label"></span></div>
         <p class="chapter-end-stat" data-role="playtime"></p>
         <p class="chapter-end-stat" data-role="hints"></p>
-        <p class="chapter-end-tbc"></p>
+        <p class="chapter-end-status"></p>
         <div class="chapter-end-actions">
           <button type="button" class="menu-btn primary" data-act="primary"></button>
           <button type="button" class="menu-btn" data-act="to-menu"></button>
@@ -42,7 +42,7 @@ export class ChapterEnd {
     parent.appendChild(this.el);
     this.inner = this.el.querySelector<HTMLDivElement>('.chapter-end-inner')!;
     this.titleEl = this.el.querySelector<HTMLHeadingElement>('.chapter-end-title')!;
-    this.tbcEl = this.el.querySelector<HTMLParagraphElement>('.chapter-end-tbc')!;
+    this.statusEl = this.el.querySelector<HTMLParagraphElement>('.chapter-end-status')!;
     const art = (this.art = this.el.querySelector<HTMLDivElement>('.chapter-end-art')!);
     art.setAttribute('aria-label', t('ui.end.illustration'));
     this.el.querySelector('.chapter-end-art-label')!.textContent = t('ui.end.illustration');
@@ -62,8 +62,8 @@ export class ChapterEnd {
     this.titleEl.textContent = t(
       this.chapter === 'ch3' ? 'ui.end.ch3_chapter' : this.chapter === 'ch2' ? 'ui.end.ch2_chapter' : 'ui.end.chapter',
     );
-    this.tbcEl.textContent = t(
-      this.chapter === 'ch3' ? 'ui.end.tbc' : this.chapter === 'ch2' ? 'ui.end.ch2_next_chapter' : 'ui.end.next_chapter',
+    this.statusEl.textContent = t(
+      this.chapter === 'ch3' ? 'ui.end.game_complete' : this.chapter === 'ch2' ? 'ui.end.ch2_next_chapter' : 'ui.end.next_chapter',
     );
     this.primaryBtn.textContent = t(
       this.chapter === 'ch3' ? 'ui.end.credits' : this.chapter === 'ch2' ? 'ui.end.ch2_next' : 'ui.end.ch1_next',
@@ -76,12 +76,6 @@ export class ChapterEnd {
     this.loadArt();
   }
 
-  closeCredits(): void {
-    if (!this.game.ui.credits.isOpen) return;
-    this.game.ui.credits.hide();
-    this.inner.hidden = false;
-  }
-
   private onPrimary(): void {
     if (this.chapter === 'ch1') {
       this.game.flow.startChapter2();
@@ -92,8 +86,8 @@ export class ChapterEnd {
       return;
     }
     this.inner.hidden = true;
-    this.game.ui.credits.onBack = () => this.closeCredits();
-    this.game.ui.credits.show('ch3');
+    this.game.ui.credits.onBack = () => void this.game.flow.toMenu();
+    this.game.ui.credits.show('ui.end.to_menu');
   }
 
   /** 030 R4：结尾插画懒加载（common 包里登记、lazy，进结尾才下）；同 key 只下一次 */

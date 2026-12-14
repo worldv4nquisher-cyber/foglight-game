@@ -3,6 +3,8 @@
 > 写于 2026-11-21（UTC+7），写给从仓库接手**整个项目**（制作、测试、程序、美术、策划）的新负责人。
 > 内容来自仓库里的实际文件（`docs/`、`game/docs/engineering.md`、`game/package.json`），以及原团队工作目录里的记录。没有写进文件的进度，这里一律不写。
 > 注意：`docs/gdd/` 有完整剧情和全部结局，会剧透。
+>
+> **现行范围：**《雾灯》以「归岸」「裂湾村」「沉钟屿」三章完结，游玩和开发入口见 [README.md](README.md)。本文保留第一章 v0.1 交接时的 QA、冻结与发行记录；除第 0 节的发布规则外，不作为现行进度或后续版本计划。
 
 ## 0. 先读这几条（硬规矩）
 
@@ -76,12 +78,12 @@ npm run preview:smoke  # 临时生成一份带测试钩子的测试构建（--mo
 > - 帧率、真 GPU 画面、Safari / Edge 真机这些，在无 GPU 的环境里都测不了，要用户在真机上测（perf-report §1/§6、compat-report §7）。
 > - 之前全新克隆上 `test:render` 失败，是因为缺 `art/source/env/s1-layout.json`。布局 json 入库后已经解决。原来写死 `/workspace/...` 的几个脚本已改成相对仓库根解析：`verify-assets.mjs`、`inspect-s3-islet-floor.mjs`、`verify-lightmap.mjs`（修复前备份改用可选环境变量 `BK029_BADPACK`）。`qa/tools/`、`art/tools/`、`audio/source/` 里的路径也改成了相对路径或环境变量。
 
-## 3. 当前状态
+## 3. v0.1 交接时的状态
 
 - **v0.1 已完成，是 M8 候选包。** QA batch28（`docs/bugs/qa-v0.1-batch28.md`）在原团队的 `game` 仓库提交 `fcd796a` 上做了最终验收：check:release EXIT 0；全量冒烟 48/51，挂掉的 3 项在机器空闲时单跑全部通过（负载造成的抖动）；Firefox / WebKit 兼容冒烟通过；结论是"没有新 bug，fcd796a 可以作为 M8 前的最终包"。
 - **代码冻结在原仓库的 `fcd796a`。在本仓库里对应 `a314f00`**（`game/` 目录的树哈希和 fcd796a 完全一致，都是 `e0739b3d…`）。本仓库在它后面只多一个整理提交 `fe6dcc1`，把仓库整理成 monorepo，没有改 `game/src`；`game/README.md` 内容移到了 `game/docs/engineering.md`。所以本仓库里所有提交哈希都和原仓库不同，文档里提到的哈希（如 `18cc26f`、`4da7788`）要按提交说明去对应。
 - 用户手上已经有一份 v0.1 打包副本，**正在 RTX 3060 真机上实测**。帧率要填进 `docs/releases/v0.1-perf-report.md` §1（目前还是空的）；兼容性真机手测项见 `docs/releases/v0.1-compat-report.md` §7，用户自己挑着做。
-- **v0.1 是否发布，还在等用户拍板（确认点 2 / M8）。** 拿到用户明确同意之前不能对外发布。
+- 当时仍待制作人确认 v0.1 的发包（确认点 2 / M8）。现行 GitHub Pages 发布规则见第 0 节。
 - 版本计划里 M5–M8 写的"目标日期"（2026-12 至 2027-02）是 10-29 排的，实际已经提前做完，进度以里程碑表里的 ✅ 和 QA 报告为准。
 
 ## 4. 已定的用户决策
@@ -121,9 +123,9 @@ npm run preview:smoke  # 临时生成一份带测试钩子的测试构建（--mo
   - 早期几张单（如 BUG-001、003、004、005）结尾写的是"已修复"加回归记录，没有统一的"状态：关闭"字样。
 - **下一个可用编号：BUG-039。** 命名是 `docs/bugs/BUG-编号.md`，要写复现步骤、期望、实际和严重度。
 
-## 6. 已知遗留和待办
+## 6. v0.1 交接时的遗留记录
 
-1. **游戏内制作名单还显示「—」。** `game/src/config/gameConfig.ts` 的 `credits` 五项都是 `'—'` 占位。代码冻结期间没改，解冻后按 README 的署名（用户 GitHub 名 worldv4nquisher-cyber、Grok Bot）填写，填之前先和用户确认写法。
+1. ~~游戏内制作名单仍是占位。~~ 现行署名见 `game/src/config/gameConfig.ts` 的 `credits`。
 2. **`npm ci` 后 `npm audit` 报 9 个中等漏洞**，都在 lint 工具链里（minimatch → eslint / typescript-eslint），不进游戏运行时，还没处理。`npm audit fix` 要等解冻后再做，并回归 lint 和 build。
 3. ~~`npm run test` 在没有 `art/source` 的环境里会失败~~：已解决，布局 json 已入库，全新克隆上 test / check / check:release 全绿（见第 2 节）。`gen-s1-rocks.mjs`、`gen-atmo028.mjs` 用的输入已入库；只有 `npm run fonts`（重新生成字体子集）还要先解压 Release 附件，拿到 `art/source/fonts/`。
 4. **`docs/releases/v0.1-compat-report.md` §6 里 BUG-038 那一行还写着"待 QA 复跑通过后关闭"**，但 `BUG-038.md` 已经关闭（batch28）。这是 batch28「给程序」第 1 条，还没改。
@@ -134,7 +136,7 @@ npm run preview:smoke  # 临时生成一份带测试钩子的测试构建（--mo
 6. **等 M8 真机结果再定的事：** 标准档 S1 主 pass 面数超预算（裁定 28 第 3 条，perf-report §2「已知项」）；perf-report §6 A3 反射 0.5 和 1 的真实 GPU 代价对比；§6 A1–A6、B–E 的真 GPU 清单。
 7. 用户说过音乐在首版之后再统一精修（裁定 24）。
 8. compat-report §7「已知问题与无提示汇总」：私密模式存档丢失、ITP / 清站点数据导致丢档、首次手势前无声、手柄无反应也没有提示等，按裁定 31 都是"不做"。
-9. 后续版本（多章节、收集品、配音等）在 `docs/gdd/gdd.md` §15 和 v0.1.md「不在 v0.1」里有列，还没有立项。
+9. `docs/gdd/gdd.md` §15 与 v0.1.md「不在 v0.1」记录早期构想，不代表三章完结后的更新计划。
 
 ## 7. 工作规矩和质量目标
 
@@ -194,6 +196,6 @@ unzip -n foglight-art-source-2026-11-21.zip   # -n 不覆盖仓库里已有的�
 1. 通读本文档、`README.md`、`docs/releases/v0.1.md`（31 条裁定）、`docs/bugs/qa-v0.1-batch28.md`、`game/docs/engineering.md`。GDD 按需读，有剧透。
 2. 在 `game/` 里跑 `npm ci && npm run build && npm run preview`，确认能进主菜单并完整通关一次。再跑 `npm run lint`、`npm run test`、`npm run check`（全新克隆上应全绿，见第 2 节）。
 3. 准备本机 Chrome，跑一次 `npm run check:release`，以及 `npm run smoke` 的一两项，搭好自己的测试环境。
-4. **先不改代码。** 先问用户 v0.1 真机实测的结果，帧率按 perf-report §1 填表，再等用户决定发不发布。发布前所有修改都要回归一遍。
+4. 修改后回归受影响的功能；如有真机帧率结果，按 perf-report §1 填表。
 5. 要动美术时，从第 8 节的 Release 下载 `art/source` 压缩包，解压到仓库根目录。
-6. 拿到用户同意、确定解冻以后，再按第 6 节处理遗留：制作名单、npm audit、compat-report 的 BUG-038 行等。新 Bug 从 BUG-039 开始编号。
+6. 第 6 节是 v0.1 交接记录；若需处理其中的问题，先核实现行状态。
