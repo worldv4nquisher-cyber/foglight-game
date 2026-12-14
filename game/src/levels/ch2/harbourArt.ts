@@ -12,13 +12,13 @@ import {
 } from './harbour';
 import { v } from './geometry';
 import type { Point } from './layout';
-import { addHarbourRock, SHORE_ROCKS } from './harbourRock';
+import { addHarbourRock, CLIFF_ROCK, SHORE_ROCKS, tiled } from './harbourRock';
 import { hullPoint } from './harbourVessel';
 import { harbourAssetPaths } from './harbourAssetPaths';
+import { marketCanvas } from './canvas';
 
 const KIT = 'prop-harbour-kit-ch2-s1';
 const WOOD = 'ch2-s1-quay-wood';
-const ROCK = 'ch2-s1-cliff-rock';
 const PROPS = ['prop-boat-rowboat', 'prop-crate-a', 'prop-barrel-a', 'prop-rope-coil-a', 'prop-net-pile-a', 'prop-buoy-a'];
 const CUES = [
   'sfx-gate-open', 'sfx-valve-turn', 'sfx-raft-float', 'sfx-raft-lock', 'sfx-lens-rotate-loop',
@@ -30,7 +30,7 @@ export const HARBOUR_ASSETS: AssetEntry[] = [
     || [WATER_NORMAL_KEY, RAIN_RIPPLE_KEY, SKY_CLOUDS_KEY, 'lut-overcast-after-rain', 'tex-rain-streak-albedo', 'tex-rain-splash-albedo'].includes(e.key)),
   { key: KIT, type: 'gltf', url: harbourAssetPaths.kit, group: 'ch2-s1', optional: true, art: true },
   { key: WOOD, type: 'ktx2', url: harbourAssetPaths.wood, group: 'ch2-s1', optional: true, art: true },
-  { key: ROCK, type: 'ktx2', url: harbourAssetPaths.rock, group: 'ch2-s1', optional: true, art: true },
+  CLIFF_ROCK,
 ];
 
 const CHALK = '#dce0cb';
@@ -145,6 +145,7 @@ export class HarbourArt {
   readonly root = new THREE.Group();
   readonly boat = new THREE.Group();
   private readonly gate = new THREE.Group();
+  private readonly gateLines: THREE.Mesh[] = [];
   private readonly crate = new THREE.Group();
   private readonly boom = new THREE.Group();
   private readonly trolley = new THREE.Group();
@@ -159,15 +160,7 @@ export class HarbourArt {
   private weightTravel = 0;
 
   constructor(assets: AssetLoader, village: THREE.Group) {
-    const tiled = (key: string): THREE.Texture | null => {
-      if (!assets.has(key)) return null;
-      const texture = assets.getTexture(key).clone();
-      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-      texture.anisotropy = 4;
-      texture.needsUpdate = true;
-      return texture;
-    };
-    const wood = tiled(WOOD), rock = tiled(ROCK);
+    const wood = tiled(assets, WOOD), rock = tiled(assets, CLIFF_ROCK.key);
     this.rocks = addHarbourRock(this.root, assets, rock, this.innerY, this.outerY);
     for (const object of village.children) {
       if (!(object instanceof THREE.InstancedMesh) || !(object.material instanceof THREE.MeshStandardMaterial)
@@ -228,7 +221,11 @@ export class HarbourArt {
     this.root.add(hull);
     const [hx, hy, hz] = hullPoint(1, 19.7, 0.128);
     at(hull, lettering([t('ch2.s1.sign.ship')], 3.45, 0.76, '#c8c7aa'), [hx + 0.11, hy, hz], 1.32);
-    at(this.root, lettering([t('ch2.s1.sign.gate_title'), t('ch2.s1.sign.gate_sub')], 1.35, 0.78, '#e0d6b3', '#384740'), [7.18, 3.1, -10.64], 0.37);
+    const board = box(this.root, [7.16, 3.1, -10.70], [1.49, 0.92, 0.10], timber);
+    board.rotation.y = 0.37;
+    for (const dx of [-0.54, 0.54]) box(this.root, [7.12 + dx, 2.6, -10.77 - dx * 0.39], [0.09, 1.2, 0.09], black);
+    box(this.root, [6.62, 1.02, -10.55], [0.22, 2.35, 0.26], timber);
+    at(this.root, lettering([t('ch2.s1.sign.gate_title'), t('ch2.s1.sign.gate_sub')], 1.35, 0.78, '#e0d6b3', '#384740'), [7.19, 3.1, -10.63], 0.37);
     at(this.root, lettering([t('ch2.s1.sign.market_arrow')], 1.28, 0.43, '#dfd4b5', '#6e5142'), [10.3, 2.88, -24], 0.28);
 
     const wetSlats = [0x7a6655, 0x95816b].map((color) => withTideLevel(
@@ -247,10 +244,34 @@ export class HarbourArt {
       beam(this.root, [-13.2, y, WATER_SEAM - 0.05], [3.75, y, WATER_SEAM - 0.05], 0.21, timber);
       beam(this.root, [6.0, y, WATER_SEAM], [7.65, y, WATER_SEAM], 0.21, timber);
     }
+    const cap = new THREE.Mesh(marketCanvas(0x387876),
+      new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    cap.scale.set(1.74, 0.88, 3.64);
+    at(this.root, cap, [4.89, 5.28, WATER_SEAM], Math.PI / 2);
+    box(this.root, [4.89, 5.18, WATER_SEAM], [3.45, 0.22, 0.52], paint);
+    const pulley = new THREE.CylinderGeometry(0.27, 0.27, 0.21, 12).rotateX(Math.PI / 2);
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc99256 });
     for (const x of [3.79, 5.99]) {
-      box(this.root, [x, 1.55, WATER_SEAM], [0.24, 4.9, 0.34], black);
+      box(this.root, [x, 2.2, WATER_SEAM], [0.28, 6.2, 0.34], black);
+      for (const y of [2.1, 3.9, 5]) box(this.root, [x, y, WATER_SEAM], [0.37, 0.15, 0.46], paint);
+      for (const dz of [-0.77, 0.77]) {
+        beam(this.root, [x, 4.48, WATER_SEAM], [x, 5.23, WATER_SEAM + dz], 0.11, timber);
+        beam(this.root, [x, 5.8, WATER_SEAM], [x, 5.22, WATER_SEAM + dz], 0.11, timber);
+      }
+      const px = THREE.MathUtils.lerp(x, 4.89, 0.45);
+      box(this.root, [px, 4.9, WATER_SEAM], [0.15, 0.61, 0.22], black);
+      at(this.root, new THREE.Mesh(pulley, brass), [px, 4.61, WATER_SEAM + 0.17]);
+      box(this.root, [px, 4.61, WATER_SEAM + 0.3], [0.11, 0.11, 0.1], iron);
+      box(this.gate, [px, 2.33, WATER_SEAM + 0.11], [0.23, 0.19, 0.13], paint);
+      this.gateLines.push(box(this.root, [px, 0, WATER_SEAM + 0.16], [0.055, 1, 0.055], rope));
     }
-    box(this.root, [4.89, 3.9, WATER_SEAM], [2.45, 0.22, 0.35], iron);
+    for (const x of [-11.8, -7.9, -4, 0]) {
+      box(this.root, [x, 1.55, WATER_SEAM], [0.29, 3.82, 0.37], black);
+      for (const y of [2.18, 3.37]) box(this.root, [x, y, WATER_SEAM], [0.36, 0.14, 0.43], paint);
+      beam(this.root, [x, 3.13, WATER_SEAM], [x + 3.9, 3.13, WATER_SEAM], 0.058, rope);
+      for (let i = 1; i <= 5; i++) box(this.root, [x + 0.65 * i, 3.13, WATER_SEAM],
+        [0.18, 0.26, 0.22], i % 2 ? rope : paint);
+    }
     for (let i = 0; i < 7; i++) box(this.gate, [4.04 + i * 0.28, 1.02, WATER_SEAM], [0.269, 2.84, 0.17], i % 2 ? timber : 0x82705f);
     for (const y of [0.16, 1.58]) box(this.gate, [4.9, y, WATER_SEAM + 0.11], [1.99, 0.15, 0.07], iron);
     this.root.add(this.gate);
@@ -312,7 +333,7 @@ export class HarbourArt {
     addWater(false, -173, WATER_SEAM - 155, 302, 310);
     addWater(false, 173, WATER_SEAM - 155, 302, 310);
     addWater(true, 0, WATER_SEAM - 155, 44, 310);
-    batchBoxes(this.root, [this.counterweight, this.counterChain]);
+    batchBoxes(this.root, [this.counterweight, this.counterChain, ...this.gateLines]);
     batchBoxes(this.gate);
     batchBoxes(this.crate);
     batchBoxes(this.boom);
@@ -331,6 +352,10 @@ export class HarbourArt {
     }
     this.gateTravel = THREE.MathUtils.damp(this.gateTravel, Number(state.gateClosed), 6, dt);
     this.gate.position.y = 1.92 * (1 - this.gateTravel);
+    for (const line of this.gateLines) {
+      line.scale.y = 4.61 - (2.33 + this.gate.position.y);
+      line.position.y = 4.61 - line.scale.y / 2;
+    }
     this.boat.position.y = state.inner.level + 0.025 * Math.sin(state.boatProgress * Math.PI * 5);
     this.boat.position.z = THREE.MathUtils.lerp(BOAT_FROM, BOAT_TO, THREE.MathUtils.smoothstep(state.boatProgress, 0, 1));
     this.crate.position.copy(state.crate);

@@ -13,7 +13,7 @@ import { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { bindChapterMusic } from '@/systems/audio/music';
 import { v } from './geometry';
 import { STAGES, VIEWS, type Point, type Travel } from './layout';
-import { MirrorAlleyArt, RELAY_BOARD } from './mirrorAlleyArt';
+import { MirrorAlleyArt, RELAY_BOARD, VILLAGE_ASSETS, villageBackdrop } from './mirrorAlleyArt';
 import { type MirrorRelay, RELAY } from './mirrorRelay';
 import { buildVillage } from './village';
 import './mirrorAlley.css';
@@ -36,6 +36,7 @@ export class MirrorAlleyScene extends BaseScene {
   readonly name: string;
   override savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null;
   private readonly physics = new PhysicsSystem();
+  private sky!: ReturnType<typeof villageBackdrop>;
   private readonly entities = new EntityManager(this.scene);
   private readonly follow: CameraFollowSystem;
   private rig!: PlayerRig;
@@ -80,6 +81,8 @@ export class MirrorAlleyScene extends BaseScene {
   override async enter(): Promise<void> {
     if (!this.shot) this.cleanups.push(bindChapterMusic(this.game, 'ch2-s2'));
     if (!this.shot) await this.game.assets.loadEntries(assets);
+    await this.game.assets.loadEntries(VILLAGE_ASSETS);
+    this.sky = villageBackdrop(this.scene, this.game.assets);
     this.rig = createPlayer(this.game, this.physics, v(this.spawn), () => this.follow.moveYaw);
     this.follow.target = this.rig.entity.object3D;
     this.scene.background = new THREE.Color(0x9aafb3);
@@ -241,6 +244,8 @@ export class MirrorAlleyScene extends BaseScene {
       this.cutaway ??= new OcclusionCutaway(this.scene);
       this.cutaway.update(dt, this.camera, this.rig.entity.object3D.position, this.follow.modeName === 'explore' && !this.follow.eyeActive);
     }
+    this.sky.update(dt);
+    this.sky.follow(this.camera);
   }
 
   override exit(): void {
@@ -253,6 +258,7 @@ export class MirrorAlleyScene extends BaseScene {
     for (const root of this.entities.clear()) disposeObject3D(root, { keep: this.game.assets.sharedResources() });
     this.physics.clear();
     const loaded = new Set(this.game.assets.loadedGroups);
+    for (const e of VILLAGE_ASSETS) if (e.group !== 'common') this.game.assets.unload(e.key);
     for (const e of assets) {
       if (e.group !== 'common' && !loaded.has(e.group)) this.game.assets.unload(e.key);
     }

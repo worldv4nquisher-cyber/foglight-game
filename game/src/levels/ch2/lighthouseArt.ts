@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { t } from '@/content/text';
 import type { PhysicsSystem } from '@/systems/PhysicsSystem';
-import { v, Whitebox } from './geometry';
+import { fadeBeam, v, Whitebox } from './geometry';
 import { CABLE_FROM, CABLE_TO, type Point } from './layout';
 import { BALANCED_LOAD, PILOT, PORTS, PRISM, PRISM_CONTROL, WEIGHT_LIMIT, WINCH, type CableCar, type PrismSplitter } from './lighthousePuzzles';
 import { harbourWater } from './mirrorAlleyArt';
@@ -15,7 +15,13 @@ function station(w: Whitebox): void {
   const g = w.root;
   for (const z of [-7.85, -3.85]) for (const x of [-23.5, -18.7]) {
     w.box(g, [x, 40.54, z], [0.23, 3.08, 0.25], IRON, true);
-    w.beam(g, [x, 40.9, z], [x + (x < -20 ? 0.8 : -0.8), 41.95, z], 0.15, WOOD);
+    w.box(g, [x, 42.18, z], [0.36, 0.38, 0.4], WOOD);
+    w.box(g, [x, 39.26, z], [0.41, 0.51, 0.41], COPPER);
+    w.beam(g, [x, 40.9, z], [x + (x < -20 ? 0.89 : -0.89), 42.18, z], 0.15, WOOD);
+  }
+  for (const z of [-7.85, -3.85]) {
+    w.box(g, [-21.1, 42.21, z], [5.3, 0.26, 0.22], WOOD);
+    w.box(g, [-21.1, 42.41, z + (z < -5 ? -0.41 : 0.41)], [5.61, 0.11, 0.15], BRASS);
   }
   w.box(g, [-21.1, 42.45, -5.85], [5.45, 0.22, 4.8], COPPER, true);
   for (let i = 0; i < 9; i++) w.beam(g, [-23.67 + i * 0.64, 42.58, -8.21], [-23.67 + i * 0.64, 42.58, -3.49], 0.07, IRON);
@@ -32,8 +38,16 @@ function station(w: Whitebox): void {
     w.beam(g, [x, 41.1, -5], [-25.4, 40.05, -10.5], 0.049, IRON);
   }
   w.box(g, [-17, 43.2, -5], [3.7, 0.4, 0.59], COPPER);
-  for (const [x, y, z] of [[-22, 41.02, -9], [CABLE_TO[0] - 1.4, 18.4, CABLE_TO[2]], [CABLE_TO[0] + 1.4, 18.4, CABLE_TO[2]]] as const) {
-    w.shape(g, new THREE.CylinderGeometry(0.34, 0.34, 0.14, 16).rotateX(Math.PI / 2), BRASS, [x, y, z]);
+  const sheave = new THREE.CylinderGeometry(1, 1, 1, 16).rotateZ(Math.PI / 2);
+  for (const [x, y, z] of [CABLE_FROM, CABLE_TO]) for (const side of [-1, 1]) {
+    const px = x + side * 0.45;
+    w.shape(g, sheave, BRASS, [px, y + 4.37, z], [0.28, 0.36, 0.36]);
+    w.shape(g, sheave, IRON, [px, y + 4.37, z], [0.41, 0.17, 0.17]);
+    w.box(g, [x + side * 1.4, y + 0.36, z], [0.76, 0.68, 0.79], IRON);
+    w.box(g, [x + side * 1.4, y + 0.66, z], [0.8, 0.08, 0.83], BRASS);
+  }
+  for (const y of [39.25, 40.2, 41.03]) {
+    w.shape(g, new THREE.TorusGeometry(1.45, 0.058, 6, 24).rotateX(Math.PI / 2), COPPER, [-22, y, -9]);
   }
   for (const x of [-7.15, -0.85]) {
     w.rail(g, [x, 14, 29.1], [x, 14, 33.1], IRON);
@@ -47,12 +61,6 @@ function station(w: Whitebox): void {
 function coast(w: Whitebox): void {
   const rock = new THREE.IcosahedronGeometry(1, 1);
   const g = w.root;
-  for (const side of [-1, 1]) for (let i = 0; i < 19; i++) {
-    const z = 5 - i * 3.57;
-    const x = side * (20.5 + 5 / (i + 1) + Math.sin(i * 3.04) * 1.7);
-    w.shape(g, rock, STONE[i % 4]!, [x, 15 + Math.sin(i * 0.8) * 4, z], [4.1 + i % 3, 17.4, 4.4], false,
-      new THREE.Quaternion().setFromAxisAngle(UP, i * 1.7));
-  }
   for (let i = 0; i < 11; i++) {
     const a = i * 2 * Math.PI / 11;
     const dx = Math.cos(a), dz = Math.sin(a);
@@ -73,7 +81,7 @@ function tower(w: Whitebox): void {
   const g = w.root;
   const tx = -4, tz = 35;
   const point = (r: number, a: number, y: number): Point => [tx + r * Math.cos(a), y, tz + r * Math.sin(a)];
-  for (const [y, radius] of [[14.13, 3.3], [17, 3.09], [22.9, 2.94], [28.7, 2.81], [31.92, 3.25], [34.97, 2.94]] as const) {
+  for (const [y, radius] of [[14.13, 3.47], [17, 3.35], [22.9, 3.11], [28.7, 2.87], [31.92, 3.25], [34.61, 3.15]] as const) {
     for (let i = 0; i < 24; i++) {
       const a = i * Math.PI / 12;
       w.beam(g, point(radius, a, y), point(radius, a + Math.PI / 12, y), y > 31 ? 0.17 : 0.13, y > 31 ? COPPER : STONE[2]);
@@ -81,11 +89,27 @@ function tower(w: Whitebox): void {
   }
   for (let i = 0; i < 12; i++) {
     const a = i * Math.PI / 6, b = a + Math.PI / 6;
+    w.beam(g, point(2.74, a, 30.94), point(3.19, a, 31.96), 0.155, COPPER);
+    w.beam(g, point(3.21, a, 34.56), point(0.03, a, 36.26), 0.078, BRASS);
+    if (i % 3 === 0) {
+      for (const y of [19.8, 25.58, 29.86]) {
+        const frame = w.group(g);
+        frame.position.copy(v(point(3.41 - (y - 14) / 24, a, y)));
+        frame.rotation.y = Math.PI / 2 - a;
+        w.box(frame, [0, 0, 0], [0.73, 1.32, 0.25], IRON);
+        w.box(frame, [0, 0, 0.14], [0.47, 1.05, 0.06], 0x71959b);
+        w.box(frame, [0, 0.13, 0.18], [0.56, 0.062, 0.06], BRASS);
+        w.box(frame, [0, -0.65, 0], [0.88, 0.14, 0.51], STONE[2]);
+      }
+    }
     w.rail(g, point(3.15, a, 32.12), point(3.15, b, 32.12), IRON);
     for (const y of [32.46, 34.53]) w.beam(g, point(2.52, a, y), point(2.52, b, y), 0.065, BRASS);
   }
   w.shape(g, new THREE.CylinderGeometry(0.08, 0.14, 1.6, 8), IRON, [tx, 36.75, tz]);
   w.shape(g, new THREE.SphereGeometry(0.17, 10, 7), BRASS, [tx, 36.78, tz]);
+  w.beam(g, [tx - 0.84, 37.23, tz], [tx + 0.92, 37.23, tz], 0.061, BRASS);
+  w.shape(g, new THREE.ConeGeometry(0.19, 0.56, 4).rotateZ(-Math.PI / 2), BRASS, [tx + 0.91, 37.23, tz]);
+  w.box(g, [tx - 0.73, 37.23, tz], [0.53, 0.39, 0.055], RED);
   for (const x of [-5.42, -2.58]) {
     w.box(g, [x, 15.34, 32.2], [0.26, 2.68, 0.29], RED);
     w.box(g, [x, 16.52, 32.2], [0.37, 0.22, 0.43], BRASS);
@@ -93,17 +117,34 @@ function tower(w: Whitebox): void {
   w.box(g, [-4, 16.63, 32.2], [3.1, 0.24, 0.34], RED);
   w.shape(g, new THREE.CylinderGeometry(0.55, 0.73, 0.83, 12), IRON, [-4, 32.42, 35]);
   w.shape(g, new THREE.CylinderGeometry(0.65, 0.65, 0.12, 18), BRASS, [-4, 32.88, 35]);
+  w.shape(g, new THREE.CylinderGeometry(0.57, 0.57, 0.04, 32), COPPER, [-4, 32.95, 35]);
+  const bezel = new THREE.TorusGeometry(1, 0.052, 6, 32).rotateX(Math.PI / 2);
+  for (const [y, r] of [[32.18, 0.71], [32.74, 0.61], [32.97, 0.31], [34.29, 0.36], [34.88, 0.39]] as const) {
+    w.shape(g, bezel, BRASS, [-4, y, 35], [r, r, r]);
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12;
+    w.beam(g, point(i % 3 === 0 ? 0.35 : 0.45, a, 32.97), point(0.55, a, 32.97), 0.026, BRASS);
+  }
+  w.beam(g, [-4, 32.96, 35], [-4, 33.06, 35], 0.12, BRASS);
+  const socket = new THREE.CylinderGeometry(0.21, 0.11, 0.14, 16);
+  const spindle = new THREE.CylinderGeometry(0.1, 0.19, 0.7, 10);
   for (const [x, y, z] of PORTS) {
-    w.shape(g, new THREE.CylinderGeometry(0.12, 0.27, 0.91, 10), IRON, [x, y - 0.47, z]);
-    w.shape(g, new THREE.SphereGeometry(0.23, 14, 8), BRASS, [x, y, z]);
+    w.beam(g, [tx, 32.02, tz], point(2.84, Math.atan2(z - tz, x - tx), 32.02), 0.3, IRON);
+    w.box(g, [x, 32.12, z], [0.54, 0.12, 0.54], COPPER);
+    w.shape(g, spindle, IRON, [x, y - 0.57, z]);
+    w.shape(g, socket, BRASS, [x, y - 0.16, z]);
+    w.shape(g, bezel, BRASS, [x, y - 0.09, z], [0.21, 0.21, 0.21]);
+    w.shape(g, bezel, COPPER, [x, y - 0.89, z], [0.2, 0.2, 0.2]);
     w.beam(g, [x, y - 0.26, z], [-4, 32.72, 35], 0.055, BRASS);
   }
   w.box(g, [PRISM_CONTROL[0] - 0.28, 32.54, PRISM_CONTROL[2] - 0.42], [0.27, 0.84, 0.3], IRON);
   w.shape(g, new THREE.TorusGeometry(0.2, 0.034, 6, 16), BRASS, [PRISM_CONTROL[0] - 0.28, 32.97, PRISM_CONTROL[2] - 0.42]);
+  const finial = new THREE.SphereGeometry(0.105, 8, 6);
   for (let i = 0; i < 13; i++) {
     const a = -Math.PI / 2 + i * Math.PI / 2;
     const y = 14.85 + i * 18 / 13;
-    w.shape(g, new THREE.SphereGeometry(0.15, 8, 6), i % 2 === 0 ? BRASS : WOOD, point(2.43, a, y));
+    w.shape(g, finial, i % 2 === 0 ? BRASS : WOOD, point(2.51, a, y));
   }
 }
 
@@ -130,9 +171,12 @@ function plaque(title: string, at: Point, width: number): THREE.Sprite {
   return label;
 }
 
-function beam(color: number, radius: number, opacity = 0.78): THREE.Mesh {
-  return new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.62, 1, 10, 1, true),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending }));
+function beam(color: number, radius: number, opacity = 0.78, haze = false): THREE.Mesh {
+  const geometry = new THREE.CylinderGeometry(radius, radius * 0.62, 1, 10, 1, true);
+  if (haze) fadeBeam(geometry, (v) => 1 - v);
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    color, vertexColors: haze, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
 }
 
 function aim(mesh: THREE.Mesh, start: THREE.Vector3, end: THREE.Vector3): void {
@@ -145,6 +189,45 @@ function aim(mesh: THREE.Mesh, start: THREE.Vector3, end: THREE.Vector3): void {
 function lamp(color: number, radius: number): THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial> {
   return new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 9),
     new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.13 }));
+}
+
+function splitterOptic(): THREE.Group {
+  const optic = new THREE.Group();
+  const profile = new THREE.Shape();
+  profile.moveTo(0, 0.343);
+  profile.lineTo(-0.312, -0.18);
+  profile.lineTo(0.312, -0.18);
+  profile.closePath();
+  const cut = new THREE.ExtrudeGeometry(profile, {
+    depth: 0.47, bevelSize: 0.022, bevelThickness: 0.034, bevelSegments: 1,
+  }).translate(0, 0, -0.235);
+  const positions = cut.getAttribute('position'), normals = cut.getAttribute('normal');
+  const colors: number[] = [];
+  for (let i = 0; i < positions.count; i++) {
+    const nz = Math.abs(normals.getZ(i));
+    const face = positions.getY(i) > 0 ? 0xf5ffff : positions.getX(i) < 0 ? 0x62cbea : 0xffcc92;
+    const tint = new THREE.Color(nz > 0.99 ? face : nz > 0.01 ? 0xeaffff : 0x61afb6);
+    colors.push(tint.r, tint.g, tint.b, nz > 0.99 ? 0.27 : nz > 0.01 ? 0.9 : 0.49);
+  }
+  cut.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  const crystal = new THREE.Mesh(cut, new THREE.MeshStandardMaterial({
+    vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+    roughness: 0.09, emissive: 0x87ddeb, emissiveIntensity: 0.37,
+  }));
+  crystal.renderOrder = 1;
+  const brass = new THREE.MeshStandardMaterial({ color: BRASS, metalness: 0.32, roughness: 0.3 });
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.448, 0.024, 8, 48), brass);
+  const clamps = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.051, 0.031, 0.106, 8), brass, 3);
+  const pin = new THREE.Matrix4();
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3;
+    clamps.setMatrixAt(i, pin.makeRotationZ(a).setPosition(-Math.sin(a) * 0.412, Math.cos(a) * 0.412, 0));
+  }
+  const focus = lamp(0xfff5cc, 0.073);
+  focus.material.emissiveIntensity = 2.3;
+  optic.add(crystal, hoop, clamps, focus);
+  optic.position.copy(SOURCE);
+  return optic;
 }
 
 class TowerCutaway {
@@ -202,7 +285,7 @@ export class LighthouseArt {
   private readonly car: THREE.Group;
   private readonly weights: THREE.Group[] = [];
   private readonly needle = new THREE.Group();
-  private readonly prism = new THREE.Group();
+  private readonly prism = splitterOptic();
   private readonly colors = [WARM, COOL];
   private readonly beams = this.colors.map((color) => beam(color, 0.051));
   private readonly cups = this.colors.map((color) => lamp(color, 0.17));
@@ -242,12 +325,21 @@ export class LighthouseArt {
     };
     for (const side of [-1, 1]) {
       panel([side * 0.87, 0.36, 0], [0.11, 0.72, 1.92]);
+      cabin.box(car, [side * 0.87, 0.74, 0], [0.18, 0.08, 1.96], BRASS);
+      cabin.box(car, [side * 0.9, 0.07, 0], [0.13, 0.12, 1.96], IRON);
+      for (let i = -3; i <= 3; i++) {
+        cabin.box(car, [side * 0.93, 0.38, i * 0.24], [0.04, 0.54, 0.22], i % 2 ? 0xb75839 : RED);
+      }
+      cabin.box(car, [side * 0.94, 2.14, 0], [0.14, 0.14, 2.08], COPPER);
+      cabin.beam(car, [side * 0.87, 0.77, -0.89], [side * 0.87, 1.13, -0.89], 0.14, BRASS);
       for (const z of [-0.9, 0.9]) cabin.box(car, [side * 0.86, 1.12, z], [0.11, 2.24, 0.11], IRON);
       cabin.beam(car, [side * 0.86, 2.2, 0], [0, 4.36, 0], 0.14, IRON);
       cabin.box(car, [side * 0.42, 4.45, 0], [0.16, 0.23, 0.63], BRASS);
     }
     cabin.box(car, [0, -0.09, 0], [1.84, 0.18, 1.98], WOOD);
     cabin.box(car, [0, 2.24, 0], [2.03, 0.19, 2.06], RED);
+    for (let i = -3; i <= 3; i++) cabin.box(car, [0, 2.34, i * 0.31], [2.06, 0.064, 0.07], COPPER);
+    cabin.box(car, [0, 4.43, 0], [1.06, 0.12, 0.22], IRON);
     panel([0, 0.37, 0.94], [1.65, 0.74, 0.11]);
     cabin.finish();
     car.position.copy(v(CABLE_FROM));
@@ -259,6 +351,12 @@ export class LighthouseArt {
     w.box(w.root, [x + 0.08, 39.99, z], [1.28, 0.12, 2.11], WOOD);
     w.shape(w.root, new THREE.CylinderGeometry(0.55, 0.55, 0.12, 24).rotateX(Math.PI / 2), IRON, [x, 40.71, z + 0.17]);
     w.shape(w.root, new THREE.CylinderGeometry(0.49, 0.49, 0.12, 24).rotateX(Math.PI / 2), 0xd3bc97, [x, 40.71, z + 0.24]);
+    w.box(w.root, [x, 40.24, z + 0.12], [0.19, 0.44, 0.18], COPPER);
+    for (let i = 0; i <= WEIGHT_LIMIT; i++) {
+      const a = (i - BALANCED_LOAD) * 0.33;
+      const mark = (r: number): Point => [x + r * Math.sin(a), 40.71 + r * Math.cos(a), z + 0.31];
+      w.beam(w.root, mark(0.37), mark(0.465), 0.029, i === BALANCED_LOAD ? COPPER : IRON);
+    }
     w.beam(w.root, [x - 0.06, 40.92, z + 0.31], [x + 0.06, 40.92, z + 0.31], 0.053, 0x2e7466);
     const hand = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.34, 0.028), new THREE.MeshStandardMaterial({ color: RED }));
     hand.position.y = 0.17;
@@ -280,18 +378,13 @@ export class LighthouseArt {
     this.root.add(w.root, car, harbourWater(), this.needle, plaque(t('ch2.s3.plaque.aunt'), [-20.55, 41.65, -13.85], 1.7),
       plaque(t('ch2.s3.plaque.winch'), [-21.15, 42.03, -8.3], 3.05), plaque(t('ch2.s3.plaque.tower'), [-4, 17.27, 31.94], 2.1));
 
-    const glass = new THREE.MeshStandardMaterial({ color: 0xc1faff, emissive: 0x5b9db5, emissiveIntensity: 0.34, metalness: 0.38, roughness: 0.14 });
-    const crystal = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.78, 3).rotateZ(Math.PI / 2), glass);
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.038, 7, 24), new THREE.MeshStandardMaterial({ color: BRASS, metalness: 0.45 }));
-    this.prism.add(crystal, hoop);
-    this.prism.position.copy(SOURCE);
     this.cups.forEach((cup, index) => cup.position.copy(v(PORTS[index]!)));
     this.lens.position.copy(v(PILOT)).y -= 0.06;
     this.lensLight.position.copy(this.lens.position);
     const feed = beam(0xfff2da, 0.039);
     aim(feed, v(PILOT), SOURCE);
     for (const to of [[7, 34, 78], [-4, 32.9, -14]] as const) {
-      const ray = beam(0xffcb84, 0.81, 0.20);
+      const ray = beam(0xffcb84, 0.81, 0.20, true);
       aim(ray, this.lens.position, v(to));
       this.outbound.add(ray);
     }
