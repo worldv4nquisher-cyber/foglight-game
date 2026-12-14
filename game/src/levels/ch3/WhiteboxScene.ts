@@ -1,3 +1,4 @@
+import { manifest } from '@/assets/manifest';
 import type { Game } from '@/core/Game';
 import type { Stage } from './layout';
 import { BellTowerPuzzles } from './bellTower';
@@ -12,6 +13,7 @@ function nameFor(stage: Stage): string {
 }
 
 export async function openWhitebox(game: Game, stage: Stage, view: string | null): Promise<void> {
+  if (!view) await game.assets.loadEntries(manifest.filter((e) => e.key.startsWith('sfx-step-')));
   const nave = new NavePuzzles();
   const terrace = new TerracePuzzles();
   const tower = new BellTowerPuzzles();

@@ -321,8 +321,8 @@ function heights(w: Whitebox, playable: boolean, mirrorAlley: boolean): void {
     for (let i = 0; i < 13; i++) w.box(g, [x - 0.04, y + i * 0.34 - 2.15, z], [0.12, 0.07, 0.45], WALK);
   }
   w.floor(g, [-15.7, 39, -41.1], 12.9, 3.0, WALK);
-  w.floor(g, [-17.7, 39, -24.5], 6, 33.4, STONE);
-  w.floor(g, [-20, 39, -9], 11.8, 13.0, STONE);
+  w.floor(g, [-17.7, 39, -24.5], 6, 33.4, STONE, 'cliff-path-surface-stone');
+  w.floor(g, [-20, 39, -9], 11.8, 13.0, STONE, 'station-surface-stone');
   w.rail(g, [-14.8, 39, -37], [-14.8, 39, -13], BEAM);
   house(w, -22, 39, -16, -1, 0, false, playable);
   w.box(g, [-18.35, 40.5, -17.15], [0.18, 1.7, 2.1], BEAM);

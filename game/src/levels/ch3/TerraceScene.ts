@@ -5,13 +5,14 @@ import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
+import { Footsteps } from '@/systems/audio/footsteps';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
 import { switchMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
-import { buildChapelIsland } from './chapel';
+import { buildChapelIsland, inWatchHouse } from './chapel';
 import { STAGES, VIEWS, type Point } from './layout';
 import type { Ch3Travel } from './NaveScene';
 import {
@@ -131,6 +132,14 @@ export class TerraceScene extends BaseScene {
       v(STAGES.s2.spawn).add(new THREE.Vector3(0, 0.1, 0)),
       () => this.follow.moveYaw,
     );
+    this.rig.entity.add(new Footsteps(this.game, this.rig, 'ch3-s2', (p, ground) => {
+      if (ground === this.colliders.spectralBridgeDeck) return { surface: 'wood' };
+      if (inWatchHouse(p)) return { room: 'short' };
+      if (this.puzzles.inAlcove(p) && p.y < ALCOVE_STAIR_TOP[1]) {
+        return { room: 'tower', waterLevel: this.puzzles.alcoveWaterLevel, damp: true };
+      }
+      return {};
+    }));
     this.entities.add(this.rig.entity);
     this.follow.target = this.rig.entity.object3D;
     if (this.shot) this.rig.visual.visible = false;

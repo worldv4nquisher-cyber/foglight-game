@@ -5,6 +5,7 @@ import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
+import { Footsteps } from '@/systems/audio/footsteps';
 import { BaseScene } from '@/scenes/BaseScene';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
@@ -144,6 +145,12 @@ export class NaveScene extends BaseScene {
       v(cfg.spawn).add(new THREE.Vector3(0, 0.1, 0)),
       () => this.follow.moveYaw,
     );
+    this.rig.entity.add(new Footsteps(this.game, this.rig, 'ch3-s1', (p, ground) => ({
+      room: p.z > -30 ? 'nave' : undefined,
+      surface: ground === this.colliders.bargeDeck ? 'wood' : undefined,
+      waterLevel: this.puzzles.inBasin(p) ? this.puzzles.waterLevel : undefined,
+      damp: p.y < 0.4,
+    })));
     this.entities.add(this.rig.entity);
     this.follow.target = this.rig.entity.object3D;
     if (this.shot) this.rig.visual.visible = false;

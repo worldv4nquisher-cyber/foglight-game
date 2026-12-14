@@ -259,14 +259,16 @@ export class AudioSystem {
     if (this.sfxGain) this.sfxGain.gain.value = this.levels.sfx;
   }
 
-  playBuffer(buffer: AudioBuffer, volume = 1, rate = 1): void {
+  playBuffer(buffer: AudioBuffer, volume = 1, rate = 1, route?: (ctx: AudioContext, input: GainNode, bus: GainNode) => void): void {
     if (!this.context || !this.sfxGain || this.context.state !== 'running') return;
     const src = this.context.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = rate;
     const g = this.context.createGain();
     g.gain.value = volume;
-    src.connect(g).connect(this.sfxGain);
+    src.connect(g);
+    if (route) route(this.context, g, this.sfxGain);
+    else g.connect(this.sfxGain);
     src.start();
   }
 

@@ -151,12 +151,12 @@ export class TerracePuzzles {
     this.chimeElapsed = 0;
   }
 
+  inAlcove(pos: THREE.Vector3): boolean {
+    return pos.x > 9.4 && pos.x < 14.6 && pos.z < -69.3 && pos.z > -74.7;
+  }
+
   isColdAlcoveWater(pos: THREE.Vector3): boolean {
-    return pos.x > 9.4
-      && pos.x < 14.6
-      && pos.z < -69.3
-      && pos.z > -74.7
-      && pos.y < this.alcoveWaterLevel - 0.55;
+    return this.inAlcove(pos) && pos.y < this.alcoveWaterLevel - 0.55;
   }
 
   fixedUpdate(dt: number): TerraceEvents {

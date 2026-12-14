@@ -28,7 +28,7 @@ import { TEST_BUILD, lightmapEnabled, testParam, testSearch } from '@/config/deb
 import { manifest } from '@/assets/manifest';
 import { applySkyLayerAtmosphere, type SkyLayerHandle } from '@/render/skyLayer';
 import type { ObjectFogHandle } from '@/render/objectFog';
-import { xiWetTarget } from '@/entities/xi/XiLook';
+import { isIndoor, xiWetTarget } from '@/entities/xi/XiLook';
 import type { LevelDef } from './levels';
 import { t, type TextId } from '@/content/text';
 import { keyHintHtml } from '@/ui/keyHint';
@@ -110,8 +110,7 @@ export abstract class LevelScene extends BaseScene {
   protected readonly bells: TideBell[] = [];
   /** 032 推动循环音（木筏 sfx-raft-push-loop） */
   protected pushLoop: PushLoop | null = null;
-  /** 032 脚步（按距离 + 地面材质）与环境音（按场景 / 室内外交叉淡化） */
-  protected footsteps: Footsteps | null = null;
+  /** 环境音（按场景 / 室内外交叉淡化） */
   protected ambience: Ambience | null = null;
 
   /** 入口点（buildLevel 里登记；也可以从模型 collectSceneMarkers 收集） */
@@ -242,14 +241,10 @@ export abstract class LevelScene extends BaseScene {
       this.cleanups.push(offFirst);
     } else switchMusic(audio, (k) => this.game.assets.getAudio(k), music);
     this.pushLoop = new PushLoop(events);
-    this.footsteps = new Footsteps(events, this.level.id);
     const amb = AMBIENCE[this.level.id];
     this.ambience = amb ? new Ambience(events, amb) : null;
     this.cleanups.push(
       events.on('quality:changed', () => this.applyQuality()),
-      events.on('player:land', ({ impactSpeed }) => {
-        if (impactSpeed > 4) audio.beep(90, 0.1, 'triangle', Math.min(0.08, impactSpeed * 0.006));
-      }),
       () => this.interaction.dispose(),
       () => this.cameraFollow.dispose(),
       bindSfxFallback(events, audio, (id) => this.game.assets.getAudio(id)),
@@ -424,6 +419,15 @@ export abstract class LevelScene extends BaseScene {
   private buildPlayer(spawn: SpawnPoint): void {
     this.rig = createPlayer(this.game, this.physics, spawn.position, () => this.cameraFollow.moveYaw);
     this.rig.controller.facing = spawn.yaw + Math.PI;
+    this.rig.entity.add(new Footsteps(this.game, this.rig, this.level.id, (pos, ground) => {
+      const inside = isIndoor(pos, this.cameraFollow.indoorVolumes);
+      const zone = this.tides.zones.find((z) => z.contains(pos));
+      return {
+        room: inside ? (this.level.id === 's2' && pos.y >= 0 ? 'short' : 'tower') : undefined,
+        waterLevel: zone?.level,
+        damp: /s1-channel-track|s3-ground-floor/.test(ground.name),
+      };
+    }));
     this.entities.add(this.rig.entity);
     this.cameraFollow.target = this.rig.entity.object3D;
     this.cameraFollow.yaw = spawn.yaw;
@@ -542,9 +546,7 @@ export abstract class LevelScene extends BaseScene {
     this.physics.step(dt);
     this.rig.body.afterPhysics();
     this.clampPlayer(this.rig.body.position);
-    const pb = this.rig.body.body;
     const indoor = this.cameraFollow.indoor;
-    this.footsteps?.update({ dist: Math.hypot(pb.actualVelocity.x, pb.actualVelocity.z) * dt, onGround: pb.onGround, running: this.rig.controller.running, busy: this.rig.controller.busy, ground: pb.ground?.name, indoor });
     this.ambience?.update(dt, { indoor, pos: this.rig.body.position });
     this.tides.checkRecall({ position: this.rig.body.position, onGround: this.rig.body.body.onGround, busy: this.rig.controller.busy });
     this.hints.fixedUpdate(dt, this.rig.body.position);

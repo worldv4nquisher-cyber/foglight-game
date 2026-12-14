@@ -1,20 +1,42 @@
-import type { EventBus } from '@/core/EventBus';
-import type { StepSurface } from '@/systems/audio/sfxBank';
-import { STEP_SURFACES } from '@/systems/audio/sfxBank';
+import type { Vector3 } from 'three';
+import { gameplay } from '@/config/gameplay';
+import type { Game } from '@/core/Game';
+import { Component } from '@/entities/Component';
+import type { PlayerRig } from '@/entities/createPlayer';
 import { xiSpec } from '@/entities/xi/clips';
+import type { LevelId } from '@/scenes/levels';
+import type { Collider } from '@/systems/PhysicsSystem';
+import { FootstepRooms, type StepRoom } from './footstepRooms';
+import { SfxBank, STEP_SURFACES, type StepSurface } from './sfxBank';
 
-/** 一步的水平距离（m）= 动画两步周期 strideM / 2：走 0.64 m、小跑 0.96 m（clips.ts 的 xi-walk / xi-jog） */
-export const STEP_M = { walk: (xiSpec('xi-walk').strideM ?? 1.28) / 2, jog: (xiSpec('xi-jog').strideM ?? 1.92) / 2 } as const;
+export const STEP_M = { walk: (xiSpec('xi-walk').strideM ?? 1.28) / 2, jog: (xiSpec('xi-jog').strideM ?? 1.92) / 2 };
 
-/**
- * 地面材质（032 脚步 5 组）：碰撞体名 `-surface-<材质>` 显式标注优先；否则按名字关键词；
- * 室内（-indoor 触发体里）用场景的室内材质（S2 小屋木地板 = indoor，S3 塔内石阶 = stone）；都不中用场景默认。
- */
-export function surfaceOf(name: string | null | undefined, indoor: boolean, scene: { outdoor: StepSurface; indoor: StepSurface }): StepSurface {
+interface Surfaces {
+  outdoor: StepSurface;
+  indoor: StepSurface;
+}
+
+const stone = { outdoor: 'stone', indoor: 'stone' } as const;
+const timber = { outdoor: 'wood', indoor: 'wood' } as const;
+export const SCENE_SURFACES: Record<LevelId, Surfaces> = {
+  s1: { outdoor: 'sand', indoor: 'wood' },
+  s2: { outdoor: 'stone', indoor: 'indoor' },
+  s3: stone,
+  'ch2-s1': timber,
+  'ch2-s2': timber,
+  'ch2-s3': stone,
+  'ch3-s1': stone,
+  'ch3-s2': stone,
+  'ch3-s3': stone,
+};
+
+export function surfaceOf(name: string | null | undefined, indoor: boolean, scene: Surfaces): StepSurface {
   const n = (name ?? '').toLowerCase();
   const tag = /-surface-([a-z]+)/.exec(n)?.[1];
   if (tag && (STEP_SURFACES as readonly string[]).includes(tag)) return tag as StepSurface;
-  if (/pier|deck|raft|plank|boat|wood|bed|crate|shed/.test(n)) return 'wood';
+  if (/s3-bridge|s2-cellar-(floor|step|landing)|ledge|kerb|plateau|far-landing/.test(n)) return 'stone';
+  if (/s2-(floor[12]|stair-)/.test(n)) return 'indoor';
+  if (/pier|deck|raft|plank|boat|barge|wood|bed|crate|shed/.test(n)) return 'wood';
   if (indoor) return scene.indoor;
   if (/sandbar|seafloor|puddle|wet|tide-ramp/.test(n)) return 'wet';
   if (/sand|beach|shore|dune/.test(n)) return 'sand';
@@ -22,57 +44,95 @@ export function surfaceOf(name: string | null | undefined, indoor: boolean, scen
   return scene.outdoor;
 }
 
-/** 各场景地面默认：S1 退潮沙滩、S2 院子石板 / 小屋木地板、S3 礁石平台 / 塔内石阶 */
-export const SCENE_SURFACES: Readonly<Record<string, { outdoor: StepSurface; indoor: StepSurface }>> = {
-  s1: { outdoor: 'sand', indoor: 'wood' },
-  s2: { outdoor: 'stone', indoor: 'indoor' },
-  s3: { outdoor: 'stone', indoor: 'stone' },
-};
-
-export interface StepInput {
-  /** 本固定步水平位移（m） */
-  dist: number;
-  onGround: boolean;
-  running: boolean;
-  /** 动作中（推 / 拿放 / 攀爬等由动作自己出声）不走脚步 */
-  busy: boolean;
-  ground: string | null | undefined;
-  indoor: boolean;
+interface Footing {
+  room?: StepRoom;
+  surface?: StepSurface;
+  waterLevel?: number;
+  damp?: boolean;
 }
 
-/**
- * 脚步（sfx-step-<材质>，a–d 随机不重复由 SfxBank 挑）：着地且在走时按距离累计，每走一步（半个动画周期）发一下；
- * 第一步走出 1/2 步就响（起步不哑）；离地 / 停下 / busy 清零。
- */
-export class Footsteps {
-  steps = 0;
-  last: StepSurface | null = null;
-  private acc = 0;
-  private walking = false;
-  private readonly events: EventBus;
-  private readonly scene: { outdoor: StepSurface; indoor: StepSurface };
+/** 挂在 XiAnimator 后，声音与本帧显示的姿势同步。缺少动画才按距离计步。 */
+export class Footsteps extends Component {
+  private readonly bank: SfxBank;
+  private readonly rooms = new FootstepRooms();
+  private readonly game: Game;
+  private readonly rig: PlayerRig;
+  private readonly surfaces: Surfaces;
+  private readonly footing: (pos: Vector3, ground: Collider) => Footing;
+  private progress = 0.5;
+  private nextFoot: 'left' | 'right' = 'right';
+  private cooldown = 0;
+  private impact = 0;
 
-  constructor(events: EventBus, levelId: string) {
-    this.events = events;
-    this.scene = SCENE_SURFACES[levelId] ?? { outdoor: 'stone', indoor: 'indoor' };
+  constructor(game: Game, rig: PlayerRig, level: LevelId, footing: (pos: Vector3, ground: Collider) => Footing = () => ({})) {
+    super();
+    this.game = game;
+    this.rig = rig;
+    this.bank = new SfxBank((key) => game.assets.getAudio(key));
+    this.surfaces = SCENE_SURFACES[level];
+    this.footing = footing;
   }
 
-  update(s: StepInput): void {
-    if (!s.onGround || s.busy || s.dist < 1e-4) {
-      this.walking = false;
+  override fixedUpdate(): void {
+    // 低帧率时一次渲染前可能有多个物理步，保留其间的落地冲击。
+    const b = this.rig.body.body;
+    if (b.justLanded && b.impactSpeed > 4) this.impact = b.impactSpeed;
+  }
+
+  override update(dt: number): void {
+    const { controller, animator, body } = this.rig;
+    const b = body.body;
+    const impact = this.impact;
+    this.impact = 0;
+    this.cooldown -= dt;
+    if (!b.enabled || !b.onGround || !b.ground || controller.busy || controller.locked || animator?.posing ||
+        animator?.looping || animator?.turning || this.game.flow.transitioning || !this.rig.visual.visible) {
+      this.progress = 0.5;
       return;
     }
-    const len = s.running ? STEP_M.jog : STEP_M.walk;
-    if (!this.walking) {
-      this.walking = true;
-      this.acc = len / 2;
+
+    // 不把随船漂移、顶墙或被碰撞推出当成走路。
+    const speed = Math.min(Math.hypot(b.actualVelocity.x, b.actualVelocity.z), Math.hypot(b.velocity.x, b.velocity.z));
+    const { walkSpeed, runSpeed } = gameplay.player;
+    const jog = Math.max(0, Math.min(1, (speed - walkSpeed) / (runSpeed - walkSpeed)));
+    const stairs = controller.stairs.speed !== null;
+    let foot = animator?.footContact;
+    if (!impact) {
+      if (speed < 0.1) {
+        this.progress = 0.5;
+        return;
+      }
+      if (foot === undefined) {
+        const stride = stairs ? 0.26 : STEP_M.walk + (STEP_M.jog - STEP_M.walk) * jog;
+        this.progress += speed * dt / stride;
+        if (this.progress < 1 - 1e-8) return;
+        this.progress = Math.max(0, this.progress - 1);
+        foot = this.nextFoot;
+      }
+      if (!foot || this.cooldown > 0) return;
+      this.nextFoot = foot === 'left' ? 'right' : 'left';
     }
-    this.acc += s.dist;
-    if (this.acc < len) return;
-    this.acc -= len;
-    const surface = surfaceOf(s.ground, s.indoor, this.scene);
-    this.last = surface;
-    this.steps++;
-    this.events.emit('sfx:play', { id: `sfx-step-${surface}` });
+    this.cooldown = 0.13;
+
+    const { room, surface, waterLevel, damp } = this.footing(b.position, b.ground);
+    const material = surface ?? surfaceOf(b.ground.name, !!room, this.surfaces);
+    const depth = (waterLevel ?? -Infinity) - b.position.y;
+    const splash = material === 'wet' ? 0 : depth > 0 ? Math.min(0.82, 0.25 + depth * 3) : damp ? 0.18 : 0;
+    const side = impact ? 0 : foot === 'left' ? -1 : 1;
+    const force = impact ? 0.72 : (stairs ? 0.5 : 0.44 + 0.1 * Math.min(1, speed / walkSpeed) + 0.15 * jog);
+    const rate = (impact ? 0.91 : 0.98 + 0.06 * jog) + side * 0.012 + (Math.random() - 0.5) * 0.035;
+    const volume = force * (0.96 + Math.random() * 0.08);
+    const play = (kind: StepSurface, amount: number) => {
+      const sound = this.bank.resolve(`sfx-step-${kind}`);
+      if (!sound) return;
+      this.game.audio.playBuffer(sound.buffer, sound.volume * volume * amount, rate,
+        (ctx, input, bus) => this.rooms.connect(ctx, input, bus, side * 0.09, kind, room));
+    };
+    play(material, 1 - splash * 0.75);
+    if (splash > 0) play('wet', splash);
+  }
+
+  override onDetach(): void {
+    this.rooms.dispose();
   }
 }

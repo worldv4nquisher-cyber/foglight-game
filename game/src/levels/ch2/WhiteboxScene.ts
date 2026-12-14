@@ -1,3 +1,4 @@
+import { manifest } from '@/assets/manifest';
 import type { Game } from '@/core/Game';
 import { HarbourPuzzles, QUAY_START } from './harbour';
 import { HarbourScene } from './HarbourScene';
@@ -8,6 +9,7 @@ import { MirrorAlleyScene } from './MirrorAlleyScene';
 import { MirrorRelay } from './mirrorRelay';
 
 export async function openWhitebox(game: Game, stage: Stage, view: string | null): Promise<void> {
+  if (!view) await game.assets.loadEntries(manifest.filter((e) => e.key.startsWith('sfx-step-')));
   const harbour = new HarbourPuzzles();
   if (stage !== 's1') harbour.finish();
   const relay = new MirrorRelay(stage === 's3');

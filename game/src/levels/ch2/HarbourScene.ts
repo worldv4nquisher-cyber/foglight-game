@@ -5,6 +5,7 @@ import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
+import { Footsteps } from '@/systems/audio/footsteps';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
@@ -107,6 +108,10 @@ export class HarbourScene extends BaseScene {
     quality();
     this.cleanups.push(this.game.events.on('quality:changed', quality));
     this.scene.add(this.rain);
+    this.rig.entity.add(new Footsteps(this.game, this.rig, 'ch2-s1', (p) => ({
+      waterLevel: this.puzzles.tides.zones.find((z) => z.contains(p))?.level,
+      damp: p.y <= QUAY_START[1] + 0.05,
+    })));
     this.entities.add(this.rig.entity);
     this.rig.visual.visible = !this.shot;
     this.physics.killY = -4;
