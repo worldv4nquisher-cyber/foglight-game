@@ -3,6 +3,7 @@ import type { AssetLoader } from '@/assets/AssetLoader';
 import { manifest, type AssetEntry } from '@/assets/manifest';
 import { SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { Water, WATER_NORMAL_KEY, RAIN_RIPPLE_KEY } from '@/world/Water';
+import { getCh3Material, getSoftMistTexture } from './ch3Materials';
 import {
   ALCOVE_SLUICE_POS,
   BASS_BELL_POS,
@@ -130,23 +131,39 @@ function makeLogbookTexture(): THREE.CanvasTexture {
 
 function buildBronzeBell(scale: number): THREE.Group {
   const g = new THREE.Group();
-  const bronze = new THREE.MeshStandardMaterial({ color: 0x5c756c, roughness: 0.48, metalness: 0.55 });
-  const bronzeLit = new THREE.MeshStandardMaterial({ color: 0x8ea396, roughness: 0.42, metalness: 0.62 });
-  const iron = new THREE.MeshStandardMaterial({ color: 0x3b4147, roughness: 0.65, metalness: 0.5 });
-  const timber = new THREE.MeshStandardMaterial({ color: 0x4c4239, roughness: 0.85 });
+  const bronze = getCh3Material('bronze').clone();
+  const bronzeLit = getCh3Material('bronzeLit').clone();
+  const iron = getCh3Material('iron').clone();
+  const timber = getCh3Material('beam').clone();
 
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.34 * scale, 0.35 * scale, 12), bronze);
-  crown.position.y = -0.18 * scale;
-  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.34 * scale, 0.52 * scale, 0.65 * scale, 14), bronze);
-  waist.position.y = -0.68 * scale;
-  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.52 * scale, 0.78 * scale, 0.42 * scale, 16), bronzeLit);
-  skirt.position.y = -1.2 * scale;
+  const profile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.24 * scale, -0.06 * scale),
+    new THREE.Vector2(0.36 * scale, -0.24 * scale),
+    new THREE.Vector2(0.41 * scale, -0.62 * scale),
+    new THREE.Vector2(0.54 * scale, -1.04 * scale),
+    new THREE.Vector2(0.79 * scale, -1.36 * scale),
+    new THREE.Vector2(0.83 * scale, -1.44 * scale),
+    new THREE.Vector2(0.74 * scale, -1.46 * scale),
+  ];
+  const body = new THREE.Mesh(new THREE.LatheGeometry([...profile].reverse(), 20), bronze);
+  const rimBand = new THREE.Mesh(new THREE.TorusGeometry(0.72 * scale, 0.045 * scale, 8, 20), bronzeLit);
+  rimBand.rotation.x = Math.PI / 2;
+  rimBand.position.y = -1.24 * scale;
+  const shoulderBand = new THREE.Mesh(new THREE.TorusGeometry(0.4 * scale, 0.03 * scale, 6, 18), bronzeLit);
+  shoulderBand.rotation.x = Math.PI / 2;
+  shoulderBand.position.y = -0.52 * scale;
   const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.15 * scale, 8, 6), iron);
-  clapper.position.y = -1.38 * scale;
-  const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.95 * scale, 0.24 * scale, 0.36 * scale), timber);
+  clapper.position.y = -1.42 * scale;
+  const yoke = new THREE.Mesh(new THREE.BoxGeometry(1.05 * scale, 0.24 * scale, 0.38 * scale), timber);
   yoke.position.y = 0.08 * scale;
+  for (const sx of [-0.34, 0.34]) {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.08 * scale, 0.28 * scale, 0.42 * scale), iron);
+    strap.position.set(sx * scale, 0.08 * scale, 0);
+    g.add(strap);
+  }
 
-  g.add(crown, waist, skirt, clapper, yoke);
+  g.add(body, rimBand, shoulderBand, clapper, yoke);
   return g;
 }
 
@@ -168,9 +185,9 @@ function buildRotatingHoodRig(
   const pivot = new THREE.Group();
   pivot.position.set(pos[0], pos[1], pos[2]);
 
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x7b868e, roughness: 0.86 });
-  const darkStone = new THREE.MeshStandardMaterial({ color: 0x556068, roughness: 0.9 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb6955a, roughness: 0.38, metalness: 0.65 });
+  const stoneMat = getCh3Material('stone').clone();
+  const darkStone = getCh3Material('stoneDark').clone();
+  const brassMat = getCh3Material('bronzeLit').clone();
 
   // Curved parabolic stone acoustic reflector behind the bell (+Z side, projecting sound toward -Z)
   const hoodGeo = new THREE.CylinderGeometry(
@@ -187,6 +204,15 @@ function buildRotatingHoodRig(
   hood.material.side = THREE.DoubleSide;
   hood.position.set(0, 2.55, 0);
   pivot.add(hood);
+
+  // Molded top & bottom stone arch ribs reinforcing the parabolic shell
+  for (const ry of [2.55 - hoodHeight * 0.48, 2.55 + hoodHeight * 0.48]) {
+    const archRib = new THREE.Mesh(new THREE.TorusGeometry(hoodRadius * 1.01, 0.09, 6, 16, Math.PI * 0.9), darkStone);
+    archRib.rotation.x = Math.PI / 2;
+    archRib.rotation.z = Math.PI * 0.05;
+    archRib.position.y = ry;
+    pivot.add(archRib);
+  }
 
   // Stone hood rim ribs & rotating turntable ring
   const ring = new THREE.Mesh(new THREE.TorusGeometry(hoodRadius * 0.92, 0.12, 8, 24), darkStone);
@@ -272,11 +298,13 @@ export class TerraceArt {
     this.root.add(this.alcoveWater);
 
     // 3. Alcove Sluice Wheel on terrace top overlooking the bass bell alcove
-    const stoneDark = new THREE.MeshStandardMaterial({ color: 0x4f5a61, roughness: 0.88 });
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b4248, roughness: 0.55, metalness: 0.6 });
+    const stoneDark = getCh3Material('stoneDark').clone();
+    const ironMat = getCh3Material('iron').clone();
     const pedestal = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.1, 1.0), stoneDark);
     pedestal.position.set(ALCOVE_SLUICE_POS[0], ALCOVE_SLUICE_POS[1] + 0.55, ALCOVE_SLUICE_POS[2]);
-    this.root.add(pedestal);
+    const pedCap = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.14, 1.16), getCh3Material('stone').clone());
+    pedCap.position.set(ALCOVE_SLUICE_POS[0], ALCOVE_SLUICE_POS[1] + 1.14, ALCOVE_SLUICE_POS[2]);
+    this.root.add(pedestal, pedCap);
 
     const wheelGroup = new THREE.Group();
     wheelGroup.position.set(ALCOVE_SLUICE_POS[0], ALCOVE_SLUICE_POS[1] + 1.25, ALCOVE_SLUICE_POS[2] - 0.52);
@@ -393,15 +421,17 @@ export class TerraceArt {
       [-2.6, 13.8, -73.8, 10.5, 9.5, -1],
       [2.6, 14.0, -74.4, 10.5, 9.5, 1],
     ];
+    const mistMap = getSoftMistTexture();
     for (const [fx, fy, fz, fw, fh, dir] of fogLayers) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xcfdce0,
+        ...(mistMap ? { map: mistMap } : {}),
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.78,
         depthWrite: false,
         side: THREE.DoubleSide,
       });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), mat);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(fw * 1.35, fh * 1.3), mat);
       mesh.position.set(fx, fy, fz);
       this.root.add(mesh);
       this.fogWallPanels.push({ mesh, mat, baseX: fx, dir });

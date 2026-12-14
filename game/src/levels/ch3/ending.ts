@@ -327,7 +327,7 @@ export class Ch3Ending {
     rightRoof.rotation.set(-Math.PI / 2, -0.56, 0);
     this.ghostGroup.add(leftRoof, rightRoof);
 
-    // 屋脊与拱肋亮线
+    // 屋脊、哥特尖拱肋线与南端玫瑰窗光环
     const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.35, 26.4), ribMat);
     ridge.position.set(0, 13.7, -9);
     this.ghostGroup.add(ridge);
@@ -337,14 +337,29 @@ export class Ch3Ending {
       arch.position.set(0, 7.6, z);
       this.ghostGroup.add(arch);
     }
+    // 南端玫瑰窗虚影（昔日海上礼拜堂正面徽记）
+    const roseOuter = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.12, 8, 24), ribMat);
+    roseOuter.position.set(0, 10.6, 4.2);
+    const roseInner = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.08, 6, 16), lanternMat);
+    roseInner.position.set(0, 10.6, 4.2);
+    this.ghostGroup.add(roseOuter, roseInner);
+    for (let s = 0; s < 8; s++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.8, 0.08), ribMat);
+      spoke.position.set(0, 10.6, 4.2);
+      spoke.rotation.z = (s * Math.PI) / 4;
+      this.ghostGroup.add(spoke);
+    }
 
-    // 东西石廊风灯微光
+    // 东西石廊风灯微光与光晕
     const orbGeo = new THREE.SphereGeometry(0.32, 10, 8);
+    const haloGeo = new THREE.SphereGeometry(0.78, 10, 8);
     for (const sx of [-9.4, 9.4]) {
       for (const z of [-18, -10, -2, 6]) {
         const orb = new THREE.Mesh(orbGeo, lanternMat);
         orb.position.set(sx, 4.4, z);
-        this.ghostGroup.add(orb);
+        const glow = new THREE.Mesh(haloGeo, roofMat);
+        glow.position.set(sx, 4.4, z);
+        this.ghostGroup.add(orb, glow);
       }
       const light = new THREE.PointLight(0xffcb78, 0, 22);
       light.position.set(sx, 4.6, -8);
@@ -352,30 +367,43 @@ export class Ch3Ending {
       this.ghostGroup.add(light);
     }
 
-    // 潟湖上三艘准备出海的渔船虚影
+    // 潟湖上三艘准备出海的渔船虚影（尖艏木船轮廓 + 斜桁帆 + 船头风灯）
     const boatPositions: Array<[number, number, number]> = [
       [-14.5, 0.9, 12.0],
       [15.5, 0.9, 9.5],
       [4.0, 0.9, 22.5],
     ];
-    const hullGeo = new THREE.BoxGeometry(1.7, 0.75, 4.4);
-    const mastGeo = new THREE.CylinderGeometry(0.06, 0.08, 3.6, 6);
-    const sailGeo = new THREE.PlaneGeometry(1.8, 2.5);
+    const hullGeo = new THREE.BoxGeometry(1.55, 0.72, 3.6);
+    const prowGeo = new THREE.ConeGeometry(0.86, 1.45, 4);
+    prowGeo.rotateX(-Math.PI / 2);
+    prowGeo.rotateZ(Math.PI / 4);
+    const mastGeo = new THREE.CylinderGeometry(0.06, 0.08, 4.1, 6);
+    const boomGeo = new THREE.CylinderGeometry(0.04, 0.04, 2.8, 6);
+    boomGeo.rotateX(Math.PI / 2);
+    const sailGeo = new THREE.PlaneGeometry(2.1, 2.8);
     for (let i = 0; i < boatPositions.length; i++) {
       const [bx, by, bz] = boatPositions[i]!;
       const boat = new THREE.Group();
       boat.position.set(bx, by, bz);
       boat.rotation.y = (i - 1) * 0.42;
       const hull = new THREE.Mesh(hullGeo, boatMat);
+      const prow = new THREE.Mesh(prowGeo, boatMat);
+      prow.position.set(0, 0.05, -2.5);
+      const stern = new THREE.Mesh(prowGeo, boatMat);
+      stern.rotation.y = Math.PI;
+      stern.position.set(0, 0.02, 2.35);
       const mast = new THREE.Mesh(mastGeo, ribMat);
-      mast.position.set(0, 1.9, -0.3);
+      mast.position.set(0, 2.1, -0.35);
+      const boom = new THREE.Mesh(boomGeo, ribMat);
+      boom.position.set(0.08, 3.2, 0.45);
+      boom.rotation.x = -0.28;
       const sail = new THREE.Mesh(sailGeo, roofMat);
-      sail.position.set(0.15, 2.1, -0.2);
-      sail.rotation.y = 0.25;
+      sail.position.set(0.18, 2.25, 0.4);
+      sail.rotation.y = Math.PI / 2 + 0.18;
       const bowLamp = new THREE.Mesh(orbGeo, lanternMat);
       bowLamp.scale.setScalar(0.65);
-      bowLamp.position.set(0, 1.15, -2.0);
-      boat.add(hull, mast, sail, bowLamp);
+      bowLamp.position.set(0, 1.15, -2.25);
+      boat.add(hull, prow, stern, mast, boom, sail, bowLamp);
       this.ghostGroup.add(boat);
     }
 
@@ -397,12 +425,18 @@ export class Ch3Ending {
       const g = new THREE.Group();
       g.position.set(...site.pos);
       g.scale.setScalar(site.scale);
-      const rock = new THREE.Mesh(new THREE.CylinderGeometry(7, 11, 7, 10), silMat);
+      const rock = new THREE.Mesh(new THREE.CylinderGeometry(7, 12, 7.5, 9), silMat);
       rock.position.y = 3;
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.9, 15, 10), silMat);
+      const cragL = new THREE.Mesh(new THREE.ConeGeometry(6.5, 9.5, 6), silMat);
+      cragL.position.set(-9.5, 4.0, 2.0);
+      const cragR = new THREE.Mesh(new THREE.ConeGeometry(5.2, 7.2, 6), silMat);
+      cragR.position.set(8.5, 3.0, -3.0);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.0, 15.5, 10), silMat);
       shaft.position.y = 13.5;
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.0, 10), silMat);
-      cap.position.y = 23.0;
+      const gallery = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.7, 0.9, 10), silMat);
+      gallery.position.y = 20.6;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.2, 10), silMat);
+      cap.position.y = 23.2;
       const core = new THREE.Mesh(
         new THREE.SphereGeometry(1.05, 14, 10),
         new THREE.MeshBasicMaterial({ color: 0xffc472, transparent: true, opacity: 0, fog: false }),
@@ -431,7 +465,7 @@ export class Ch3Ending {
       b2.rotation.y = Math.PI;
       beam.add(b1, b2);
 
-      g.add(rock, shaft, cap, core, halo, beam);
+      g.add(rock, cragL, cragR, shaft, gallery, cap, core, halo, beam);
       this.propsRoot.add(g);
       this.southBeacons.push({ core, halo, beam });
     }
@@ -455,6 +489,7 @@ export class Ch3Ending {
     };
 
     const iceMat = makeNorthMat(0xc8dce8, 0.72);
+    const iceRidgeMat = makeNorthMat(0xe5f4fc, 0.78);
     const floes: Array<[number, number, number, number, number]> = [
       [-18, 0.5, -196, 14, 8],
       [14, 0.5, -208, 18, 10],
@@ -468,27 +503,36 @@ export class Ch3Ending {
       floe.scale.set(1, 1, fd / fw);
       floe.position.set(fx, fy, fz);
       floe.rotation.y = fx * 0.13;
-      this.northGroup.add(floe);
+      const ridge = new THREE.Mesh(new THREE.ConeGeometry(fw * 0.22, 2.4 + (Math.abs(fx) % 4), 5), iceRidgeMat);
+      ridge.position.set(fx + (fx > 0 ? -1.4 : 1.4), fy + 1.4, fz);
+      ridge.rotation.y = fx * 0.27;
+      this.northGroup.add(floe, ridge);
     }
 
-    // 孤高冷白远塔剪影
+    // 孤高冷白远塔与冰川断崖剪影
     const towerSilMat = makeNorthMat(0x526470, 0.9);
     const towerColdMat = makeNorthMat(0xdbf0ff, 0.92, true);
     const towerHaloMat = makeNorthMat(0x9ecae6, 0.34, true);
 
     const northTower = new THREE.Group();
     northTower.position.set(22, 0, -268);
-    const cliff = new THREE.Mesh(new THREE.CylinderGeometry(11, 18, 14, 9), towerSilMat);
+    const cliff = new THREE.Mesh(new THREE.CylinderGeometry(11, 19, 14, 9), towerSilMat);
     cliff.position.y = 6;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.6, 30, 12), towerSilMat);
+    const glacierL = new THREE.Mesh(new THREE.ConeGeometry(12, 24, 5), iceRidgeMat);
+    glacierL.position.set(-19, 11, 8);
+    const glacierR = new THREE.Mesh(new THREE.ConeGeometry(10, 19, 5), iceMat);
+    glacierR.position.set(18, 8.5, -6);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.7, 31, 8), towerSilMat);
     shaft.position.y = 26;
+    const gallery = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.1, 1.1, 8), towerSilMat);
+    gallery.position.y = 40.0;
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(1.3, 14, 10), towerColdMat);
-    lantern.position.y = 41.5;
-    const halo = new THREE.Mesh(new THREE.SphereGeometry(4.4, 14, 10), towerHaloMat);
-    halo.position.y = 41.5;
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(2.1, 4.2, 10), towerSilMat);
-    spire.position.y = 44.5;
-    northTower.add(cliff, shaft, lantern, halo, spire);
+    lantern.position.y = 41.6;
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(4.8, 14, 10), towerHaloMat);
+    halo.position.y = 41.6;
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(2.1, 5.4, 8), towerSilMat);
+    spire.position.y = 45.2;
+    northTower.add(cliff, glacierL, glacierR, shaft, gallery, lantern, halo, spire);
     this.northGroup.add(northTower);
 
     this.propsRoot.add(this.northGroup);

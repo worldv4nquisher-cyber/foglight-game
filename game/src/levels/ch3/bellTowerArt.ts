@@ -19,6 +19,7 @@ import {
   WELL_SLUICE_POS,
   type BellTowerPuzzles,
 } from './bellTower';
+import { getCh3Material, getSoftMistTexture } from './ch3Materials';
 import { TOWER_CENTER, type Point } from './layout';
 
 export const BELL_TOWER_ART_ENTRIES = manifest.filter(
@@ -60,13 +61,20 @@ function makeMirrorRig(pos: Point, guideLength: number, verticalCutaway = false)
   const group = new THREE.Group();
   group.position.set(pos[0], pos[1], pos[2]);
 
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x5c666c, roughness: 0.9 });
-  const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x6f5a3f, roughness: 0.48, metalness: 0.55 });
+  const stoneMat = getCh3Material('stone').clone();
+  const stoneDarkMat = getCh3Material('stoneDark').clone();
+  const bronzeMat = getCh3Material('bronze').clone();
+  const bronzeLitMat = getCh3Material('bronzeLit').clone();
 
-  // Stone base plinth
+  // Stepped octagonal stone base plinth + engraved bronze degree collar (fits strictly inside MIRROR_BODY_RADIUS)
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 0.72, 8), stoneMat);
   base.position.y = 0.36;
-  group.add(base);
+  const plinthCap = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.46, 0.08, 8), stoneDarkMat);
+  plinthCap.position.y = 0.74;
+  const dialCollar = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 8, 20), bronzeLitMat);
+  dialCollar.rotation.x = Math.PI / 2;
+  dialCollar.position.y = 0.8;
+  group.add(base, plinthCap, dialCollar);
 
   // Rotating gimbal pivot
   const pivot = new THREE.Group();
@@ -195,14 +203,27 @@ export class BellTowerArt {
 
     this.floatBox = new THREE.Group();
     this.floatBox.position.set(cx, puzzles.wellWaterLevel + 0.15, cz);
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x3b4247, roughness: 0.72, metalness: 0.58 });
-    const rustMat = new THREE.MeshStandardMaterial({ color: 0x5d4436, roughness: 0.85, metalness: 0.3 });
+    const ironMat = getCh3Material('iron').clone();
+    const rustMat = getCh3Material('beam').clone();
     const boxBody = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.1, 2.35), ironMat);
     const band = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.18, 2.48), rustMat);
     band.position.y = 0.22;
     const bandLow = band.clone();
     bandLow.position.y = -0.25;
     this.floatBox.add(boxBody, band, bandLow);
+    // Corner timber bumper fenders & top lifting shackles
+    for (const sx of [-1.18, 1.18]) {
+      for (const sz of [-1.18, 1.18]) {
+        const fender = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.16, 0.18), rustMat);
+        fender.position.set(sx, 0, sz);
+        this.floatBox.add(fender);
+      }
+    }
+    for (const sx of [-0.95, 0.95]) {
+      const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.045, 6, 12), ironMat);
+      shackle.position.set(sx, 0.62, 0);
+      this.floatBox.add(shackle);
+    }
     this.root.add(this.floatBox);
 
     const chainMat = new THREE.MeshStandardMaterial({ color: 0x32383d, roughness: 0.65, metalness: 0.65 });
@@ -277,26 +298,76 @@ export class BellTowerArt {
       this.beamBellToLantern.mesh,
     );
 
-    // 5. Colossal Main Fog Bell suspended in the open 8m gothic chamber
+    // 5. Colossal Main Fog Bell suspended in the open 8m gothic chamber (lathe-sculpted cathedral bell + warm belfry rim-light)
     this.mainBellPivot = new THREE.Group();
     this.mainBellPivot.position.set(MAIN_BELL_PIVOT[0], MAIN_BELL_PIVOT[1], MAIN_BELL_PIVOT[2]);
-    const bronzeBellMat = new THREE.MeshStandardMaterial({
-      color: 0x55645b,
-      roughness: 0.45,
-      metalness: 0.62,
-    });
-    const bellBody = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 1.85, 3.6, 18), bronzeBellMat);
-    bellBody.position.y = -2.1;
-    const bellLip = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.18, 10, 24), bronzeBellMat);
-    bellLip.rotation.x = Math.PI / 2;
-    bellLip.position.y = -3.85;
+    const bronzeBellMat = getCh3Material('bronzeLit').clone();
+    bronzeBellMat.color.setHex(0x88a898);
+    bronzeBellMat.roughness = 0.34;
+    bronzeBellMat.metalness = 0.62;
+    bronzeBellMat.emissive.setHex(0x3a3222);
+    bronzeBellMat.emissiveIntensity = 0.34;
+    const bronzeRimMat = getCh3Material('amber').clone();
+    bronzeRimMat.color.setHex(0xc8a468);
+    bronzeRimMat.roughness = 0.28;
+    bronzeRimMat.metalness = 0.72;
+    bronzeRimMat.emissive.setHex(0x4a3418);
+    bronzeRimMat.emissiveIntensity = 0.28;
+    const bellProfile = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.66, -0.18),
+      new THREE.Vector2(0.94, -0.58),
+      new THREE.Vector2(1.04, -1.35),
+      new THREE.Vector2(1.28, -2.42),
+      new THREE.Vector2(1.72, -3.42),
+      new THREE.Vector2(2.14, -4.08),
+      new THREE.Vector2(2.22, -4.32),
+      new THREE.Vector2(2.04, -4.38),
+    ];
+    const bellBody = new THREE.Mesh(new THREE.LatheGeometry([...bellProfile].reverse(), 28), bronzeBellMat);
+    const upperBand = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.085, 8, 28), bronzeRimMat);
+    upperBand.rotation.x = Math.PI / 2;
+    upperBand.position.y = -1.36;
+    const midBand = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.08, 8, 28), bronzeRimMat);
+    midBand.rotation.x = Math.PI / 2;
+    midBand.position.y = -2.84;
+    const lowerBand = new THREE.Mesh(new THREE.TorusGeometry(2.14, 0.11, 10, 28), bronzeRimMat);
+    lowerBand.rotation.x = Math.PI / 2;
+    lowerBand.position.y = -4.16;
     const bellCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 0.65, 10), ironMat);
-    bellCrown.position.y = -0.25;
-    const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), ironMat);
-    clapper.position.y = -3.95;
-    this.mainBellPivot.add(bellBody, bellLip, bellCrown, clapper);
+    bellCrown.position.y = 0.15;
+    // Heavy timber headstock yoke + spoked ringing wheel
+    const headstock = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.52, 0.64), rustMat);
+    headstock.position.y = 0.52;
+    const bellWheel = new THREE.Mesh(new THREE.TorusGeometry(1.36, 0.08, 8, 20), rustMat);
+    bellWheel.position.set(1.74, 0.52, 0);
+    bellWheel.rotation.y = Math.PI / 2;
+    for (let s = 0; s < 4; s++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.64, 0.08), rustMat);
+      spoke.rotation.x = (s * Math.PI) / 4;
+      spoke.position.set(1.74, 0.52, 0);
+      this.mainBellPivot.add(spoke);
+    }
+    const clapperShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.9, 8), ironMat);
+    clapperShaft.position.y = -2.35;
+    const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), bronzeRimMat);
+    clapper.position.y = -4.42;
+    this.mainBellPivot.add(bellBody, upperBand, midBand, lowerBand, bellCrown, headstock, bellWheel, clapperShaft, clapper);
     this.mainBellPivot.rotation.z = BELL_TILT_JAMMED;
     this.root.add(this.mainBellPivot);
+
+    // Belfry sanctuary oil-lanterns & warm rim-light so the giant bronze bell reads clearly from S3 arrival & S2
+    const belfryGlowMat = new THREE.MeshBasicMaterial({ color: 0xf4c878 });
+    for (const sx of [-2.4, 2.4]) {
+      const lampHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.42, 6), ironMat);
+      lampHousing.position.set(cx + sx, MAIN_BELL_PIVOT[1] - 1.45, cz + 2.55);
+      const lampCore = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), belfryGlowMat);
+      lampCore.position.set(cx + sx, MAIN_BELL_PIVOT[1] - 1.48, cz + 2.55);
+      this.root.add(lampHousing, lampCore);
+    }
+    const belfryLight = new THREE.PointLight(0xebb060, 22, 13, 1.35);
+    belfryLight.position.set(cx, MAIN_BELL_PIVOT[1] - 2.3, cz + 2.8);
+    this.root.add(belfryLight);
 
     // Main bell winch & pull cord at y = 27.0 south catwalk
     const winchGroup = new THREE.Group();
@@ -334,16 +405,18 @@ export class BellTowerArt {
     this.root.add(this.shockRing);
 
     // Dense upper tower fog cap (parts when main bell rings)
+    const mistMap = getSoftMistTexture();
     for (let i = 0; i < 6; i++) {
       const ang = (i * Math.PI) / 3;
       const mat = new THREE.MeshBasicMaterial({
         color: 0xc2d0d7,
+        ...(mistMap ? { map: mistMap } : {}),
         transparent: true,
-        opacity: 0.44,
+        opacity: 0.62,
         depthWrite: false,
         side: THREE.DoubleSide,
       });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 4.8), mat);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(13.5, 6.2), mat);
       const baseY = 33.2 + (i % 2) * 1.4;
       mesh.position.set(cx + Math.cos(ang) * 4.8, baseY, cz + Math.sin(ang) * 4.8);
       mesh.lookAt(cx, baseY, cz);
@@ -361,6 +434,13 @@ export class BellTowerArt {
     });
     const lensCore = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 1.55, 16), this.lensCoreMat);
     lensCore.position.set(LANTERN_CENTER[0], LANTERN_CENTER[1], LANTERN_CENTER[2]);
+    // Concentric brass Fresnel prism rings framing the amber core
+    for (const ry of [-0.62, -0.22, 0.22, 0.62]) {
+      const prismRing = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.045, 8, 24), bronzeRimMat);
+      prismRing.rotation.x = Math.PI / 2;
+      prismRing.position.set(LANTERN_CENTER[0], LANTERN_CENTER[1] + ry, LANTERN_CENTER[2]);
+      this.root.add(prismRing);
+    }
     this.root.add(lensCore);
 
     // Translucent sea-salt glass drum so the cool-white ready glow and warm amber Fresnel core shine through clearly
