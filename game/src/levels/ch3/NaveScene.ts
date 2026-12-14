@@ -12,7 +12,7 @@ import { BaseScene } from '@/scenes/BaseScene';
 import { OcclusionCutaway } from '@/render/occlusionCutaway';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
-import { switchMusic } from '@/systems/audio/music';
+import { bindChapterMusic } from '@/systems/audio/music';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
 import { buildChapelIsland, CLOISTER_PIERS } from './chapel';
@@ -108,6 +108,7 @@ export class NaveScene extends BaseScene {
   }
 
   override async enter(): Promise<void> {
+    if (!this.shot) this.cleanups.push(bindChapterMusic(this.game, 'ch3-s1'));
     await this.game.assets.loadEntries(NAVE_ART_ENTRIES);
 
     const cfg = STAGES.s1;
@@ -161,7 +162,6 @@ export class NaveScene extends BaseScene {
     if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch3-s1');
     const AMBIENT = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
-      switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
       for (const [key, vol] of AMBIENT) {
         this.soundscape?.startLoop(key, vol);
       }

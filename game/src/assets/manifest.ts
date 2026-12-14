@@ -268,6 +268,16 @@ export const manifest: AssetEntry[] = [
   // s3：第一章结尾曲（1,839,809 B，107.0 s，−20 LUFS，不循环）。lazy：进 S3 首帧后就预取（EndingMusic.prefetch），
   //     lighthouse:ignited 那一帧 start(0)（文件 0 s = 点燃）；不计入首场景包，npm run size 记在「s3 进场后懒加载」
   { key: 'mus-ending-ch1', type: 'audio', url: 'assets/art/audio/music/mus-ending-ch1.ogg', group: 's3', optional: true, art: true, lazy: true },
+  // 裂湾村 / 沉钟屿：首帧后加载本场循环曲，灯塔同时预取本章点灯演出曲。
+  // 各场风雨海浪已在场景内衰减，按混合后实测响度将探索曲压低约 12 LU；点灯时恢复原曲电平。
+  { key: 'mus-ch2-harbour', type: 'audio', url: 'assets/art/audio/music/mus-ch2-harbour.ogg', group: 'ch2-s1', optional: true, art: true, lazy: true, gainDb: -7 },
+  { key: 'mus-ch2-mirror-alley', type: 'audio', url: 'assets/art/audio/music/mus-ch2-mirror-alley.ogg', group: 'ch2-s2', optional: true, art: true, lazy: true, gainDb: -8 },
+  { key: 'mus-ch2-lighthouse', type: 'audio', url: 'assets/art/audio/music/mus-ch2-lighthouse.ogg', group: 'ch2-s3', optional: true, art: true, lazy: true, gainDb: -7 },
+  { key: 'mus-ending-ch2', type: 'audio', url: 'assets/art/audio/music/mus-ending-ch2.ogg', group: 'ch2-s3', optional: true, art: true, lazy: true },
+  { key: 'mus-ch3-nave', type: 'audio', url: 'assets/art/audio/music/mus-ch3-nave.ogg', group: 'ch3-s1', optional: true, art: true, lazy: true, gainDb: -9 },
+  { key: 'mus-ch3-terrace', type: 'audio', url: 'assets/art/audio/music/mus-ch3-terrace.ogg', group: 'ch3-s2', optional: true, art: true, lazy: true, gainDb: -7 },
+  { key: 'mus-ch3-bell-tower', type: 'audio', url: 'assets/art/audio/music/mus-ch3-bell-tower.ogg', group: 'ch3-s3', optional: true, art: true, lazy: true, gainDb: -6 },
+  { key: 'mus-ending-ch3', type: 'audio', url: 'assets/art/audio/music/mus-ending-ch3.ogg', group: 'ch3-s3', optional: true, art: true, lazy: true },
   // common：通用（日记纸声、脚步 5 地面 × a–d、落水、潮汐钟 S1/S3 共用、涨退潮、户外雾号 / 海鸟 / 轻风、光束接通 / 持续、镜架咔哒 S2/S3 共用）
   { key: 'amb-foghorn-far-a', type: 'audio', url: 'assets/art/audio/ambience/amb-foghorn-far-a.ogg', group: 'common', optional: true, art: true },
   { key: 'amb-foghorn-far-b', type: 'audio', url: 'assets/art/audio/ambience/amb-foghorn-far-b.ogg', group: 'common', optional: true, art: true },

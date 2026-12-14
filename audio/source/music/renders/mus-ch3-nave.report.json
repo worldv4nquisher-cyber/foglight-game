@@ -1,0 +1,33 @@
+{
+ "file": "mus-ch3-nave.ogg",
+ "vorbisQ": 8.5,
+ "bytes": 2829354,
+ "seconds": 160.0,
+ "samples": 7056000,
+ "srcSamples": 7056000,
+ "kbps": 141.5,
+ "lufs": -19.9,
+ "lra": 8.2,
+ "truePeakDb": -4.07,
+ "limiter": {
+  "maxGrDb": 0.0,
+  "grSeconds": 0.0
+ },
+ "seamSrc": [
+  -85.8,
+  -73.9,
+  -21.8
+ ],
+ "seamDec": [
+  -57.5,
+  -73.6,
+  -21.8
+ ],
+ "seamDecVsTrackStepP999": -55.4,
+ "shortTermLufs": {
+  "p50": -20.6,
+  "p90": -17.2,
+  "max": -15.2
+ },
+ "path": "art/audio/music/mus-ch3-nave.ogg"
+}

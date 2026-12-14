@@ -36,12 +36,12 @@ export const LEVELS: Record<LevelId, LevelDef> = {
   s1: { id: 's1', scene: 's1-ebb-shore', group: 's1', next: 's2', defaultEntry: 'start', music: 'mus-s1-ebb-shore' },
   s2: { id: 's2', scene: 's2-keeper-house', group: 's2', next: 's3', defaultEntry: 'from-s1', music: 'mus-s2-keeper-house' },
   s3: { id: 's3', scene: 's3-lighthouse', group: 's3', next: null, defaultEntry: 'from-s2', music: 'mus-s3-lighthouse', musicUpper: 'mus-s3-lighthouse-upper' },
-  'ch2-s1': { id: 'ch2-s1', scene: 'ch2-harbour', group: 'ch2-s1', next: 'ch2-s2', defaultEntry: 'start', music: null },
-  'ch2-s2': { id: 'ch2-s2', scene: 'ch2-mirror-alley', group: 'ch2-s2', next: 'ch2-s3', defaultEntry: 'from-s1', music: null },
-  'ch2-s3': { id: 'ch2-s3', scene: 'ch2-lighthouse', group: 'ch2-s3', next: null, defaultEntry: 'from-s2', music: null },
-  'ch3-s1': { id: 'ch3-s1', scene: 'ch3-nave', group: 'ch3-s1', next: 'ch3-s2', defaultEntry: 'start', music: null },
-  'ch3-s2': { id: 'ch3-s2', scene: 'ch3-terrace', group: 'ch3-s2', next: 'ch3-s3', defaultEntry: 'from-s1', music: null },
-  'ch3-s3': { id: 'ch3-s3', scene: 'ch3-bell-tower', group: 'ch3-s3', next: null, defaultEntry: 'from-s2', music: null },
+  'ch2-s1': { id: 'ch2-s1', scene: 'ch2-harbour', group: 'ch2-s1', next: 'ch2-s2', defaultEntry: 'start', music: 'mus-ch2-harbour' },
+  'ch2-s2': { id: 'ch2-s2', scene: 'ch2-mirror-alley', group: 'ch2-s2', next: 'ch2-s3', defaultEntry: 'from-s1', music: 'mus-ch2-mirror-alley' },
+  'ch2-s3': { id: 'ch2-s3', scene: 'ch2-lighthouse', group: 'ch2-s3', next: null, defaultEntry: 'from-s2', music: 'mus-ch2-lighthouse' },
+  'ch3-s1': { id: 'ch3-s1', scene: 'ch3-nave', group: 'ch3-s1', next: 'ch3-s2', defaultEntry: 'start', music: 'mus-ch3-nave' },
+  'ch3-s2': { id: 'ch3-s2', scene: 'ch3-terrace', group: 'ch3-s2', next: 'ch3-s3', defaultEntry: 'from-s1', music: 'mus-ch3-terrace' },
+  'ch3-s3': { id: 'ch3-s3', scene: 'ch3-bell-tower', group: 'ch3-s3', next: null, defaultEntry: 'from-s2', music: 'mus-ch3-bell-tower' },
 };
 
 /** 主菜单曲（033 定稿，menu 组） */

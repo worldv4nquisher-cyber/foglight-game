@@ -11,7 +11,9 @@ import { Footsteps } from '@/systems/audio/footsteps';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
-import { switchMusic } from '@/systems/audio/music';
+import { bindChapterMusic } from '@/systems/audio/music';
+import { EndingMusic } from '@/systems/audio/endingMusic';
+import { CH2_ENDING_T } from '@/content/cutscenes/ch2Ending';
 import { v } from './geometry';
 import { CABLE_FROM, CABLE_TO, STAGES, VIEWS, type Point, type Travel } from './layout';
 import { LighthouseArt } from './lighthouseArt';
@@ -83,6 +85,10 @@ export class LighthouseScene extends BaseScene {
   }
 
   override async enter(): Promise<void> {
+    const music = new EndingMusic(this.game.audio, null, (key) => this.game.assets.loadAudio(key), () => this.alive, {
+      key: 'mus-ending-ch2', fadeOut: CH2_ENDING_T.fadeOut,
+    });
+    if (!this.shot) this.cleanups.push(bindChapterMusic(this.game, 'ch2-s3', music));
     if (!this.shot) await this.game.assets.loadEntries(assets);
     this.rig = createPlayer(this.game, this.physics, v(stage.spawn), () => this.follow.moveYaw);
     this.follow.target = this.rig.entity.object3D;
@@ -108,12 +114,12 @@ export class LighthouseScene extends BaseScene {
     if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch2-s3');
     const ambient = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
-      switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
       for (const [id, volume] of ambient) {
         this.soundscape?.startLoop(id, volume);
       }
     }
     this.ending = new Ch2Ending({
+      music,
       game: this.game,
       soundscape: this.soundscape,
       scene: this.scene,

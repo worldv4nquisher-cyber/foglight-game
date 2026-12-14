@@ -11,7 +11,7 @@ import { Footsteps } from '@/systems/audio/footsteps';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
-import { switchMusic } from '@/systems/audio/music';
+import { bindChapterMusic } from '@/systems/audio/music';
 import { Rain, RAIN_SPLASH_KEY, RAIN_STREAK_KEY } from '@/world/Rain';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from './geometry';
@@ -84,6 +84,7 @@ export class HarbourScene extends BaseScene {
   }
 
   override async enter(): Promise<void> {
+    if (!this.shot) this.cleanups.push(bindChapterMusic(this.game, 'ch2-s1'));
     await this.game.assets.loadEntries(HARBOUR_ASSETS);
     this.rig = createPlayer(this.game, this.physics, v(this.spawn), () => this.follow.moveYaw);
     this.follow.target = this.rig.entity.object3D;
@@ -124,7 +125,6 @@ export class HarbourScene extends BaseScene {
     this.physics.killY = -4;
     this.physics.onFallOut = () => { void this.recall(); };
     this.puzzles.tides.onRecall = () => this.recall();
-    if (!this.shot) switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
     for (const [key, volume] of ambient) {
       this.soundscape?.startLoop(key, volume);
     }

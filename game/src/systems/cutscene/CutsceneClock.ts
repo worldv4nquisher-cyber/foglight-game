@@ -37,6 +37,11 @@ export class CutsceneClock {
     return this._t;
   }
 
+  /** 演出对象可在进塔时创建；后备时钟不能把点灯前的探索时间算进第一帧。 */
+  startFallback(): void {
+    this.last = this.src.now();
+  }
+
   tick(): number {
     const now = this.src.now();
     const dt = this.src.paused() ? 0 : Math.min(CLOCK_MAX_STEP, Math.max(0, (now - this.last) / 1000));

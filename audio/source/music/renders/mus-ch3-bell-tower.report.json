@@ -1,0 +1,33 @@
+{
+ "file": "mus-ch3-bell-tower.ogg",
+ "vorbisQ": 6.0,
+ "bytes": 2358993,
+ "seconds": 144.0,
+ "samples": 6350400,
+ "srcSamples": 6350400,
+ "kbps": 131.1,
+ "lufs": -20.0,
+ "lra": 9.3,
+ "truePeakDb": -4.2,
+ "limiter": {
+  "maxGrDb": 0.0,
+  "grSeconds": 0.0
+ },
+ "seamSrc": [
+  -90.4,
+  -84.3,
+  -22.0
+ ],
+ "seamDec": [
+  -66.4,
+  -80.1,
+  -22.0
+ ],
+ "seamDecVsTrackStepP999": -54.0,
+ "shortTermLufs": {
+  "p50": -20.3,
+  "p90": -17.6,
+  "max": -15.0
+ },
+ "path": "art/audio/music/mus-ch3-bell-tower.ogg"
+}

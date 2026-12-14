@@ -1,0 +1,33 @@
+{
+ "file": "mus-ch2-harbour.ogg",
+ "vorbisQ": 5.5,
+ "bytes": 1931426,
+ "seconds": 120.0,
+ "samples": 5292000,
+ "srcSamples": 5292000,
+ "kbps": 128.8,
+ "lufs": -19.9,
+ "lra": 6.3,
+ "truePeakDb": -4.89,
+ "limiter": {
+  "maxGrDb": 0.0,
+  "grSeconds": 0.0
+ },
+ "seamSrc": [
+  -83.4,
+  -75.6,
+  -21.8
+ ],
+ "seamDec": [
+  -50.3,
+  -75.3,
+  -21.8
+ ],
+ "seamDecVsTrackStepP999": -51.0,
+ "shortTermLufs": {
+  "p50": -20.3,
+  "p90": -17.6,
+  "max": -16.5
+ },
+ "path": "art/audio/music/mus-ch2-harbour.ogg"
+}

@@ -1,0 +1,33 @@
+{
+ "file": "mus-ch2-mirror-alley.ogg",
+ "vorbisQ": 5.5,
+ "bytes": 1928460,
+ "seconds": 120.0,
+ "samples": 5292000,
+ "srcSamples": 5292000,
+ "kbps": 128.6,
+ "lufs": -20.0,
+ "lra": 9.0,
+ "truePeakDb": -3.04,
+ "limiter": {
+  "maxGrDb": 0.0,
+  "grSeconds": 0.0
+ },
+ "seamSrc": [
+  -78.6,
+  -74.6,
+  -22.2
+ ],
+ "seamDec": [
+  -51.4,
+  -74.6,
+  -22.1
+ ],
+ "seamDecVsTrackStepP999": -51.5,
+ "shortTermLufs": {
+  "p50": -21.0,
+  "p90": -16.9,
+  "max": -15.2
+ },
+ "path": "art/audio/music/mus-ch2-mirror-alley.ogg"
+}

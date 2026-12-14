@@ -13,7 +13,9 @@ import { OcclusionCutaway } from '@/render/occlusionCutaway';
 import { BaseScene } from '@/scenes/BaseScene';
 import { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { PhysicsSystem } from '@/systems/PhysicsSystem';
-import { switchMusic } from '@/systems/audio/music';
+import { bindChapterMusic } from '@/systems/audio/music';
+import { EndingMusic } from '@/systems/audio/endingMusic';
+import { CH3_ENDING_T } from '@/content/cutscenes/ch3Ending';
 import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from '@/levels/ch2/geometry';
 import { buildChapelIsland, TOWER_BASE_STAIRS } from './chapel';
@@ -121,6 +123,10 @@ export class BellTowerScene extends BaseScene {
   }
 
   override async enter(): Promise<void> {
+    const music = new EndingMusic(this.game.audio, null, (key) => this.game.assets.loadAudio(key), () => this.alive, {
+      key: 'mus-ending-ch3', fadeOut: CH3_ENDING_T.fadeOut,
+    });
+    if (!this.shot) this.cleanups.push(bindChapterMusic(this.game, 'ch3-s3', music));
     await this.game.assets.loadEntries(BELL_TOWER_ART_ENTRIES);
 
     const a = this.atmosphere;
@@ -166,13 +172,13 @@ export class BellTowerScene extends BaseScene {
     if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch3-s3');
     const AMBIENT = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
-      switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
       for (const [key, volume] of AMBIENT) {
         this.soundscape?.startLoop(key, volume);
       }
     }
 
     this.ending = new Ch3Ending({
+      music,
       game: this.game,
       soundscape: this.soundscape,
       scene: this.scene,

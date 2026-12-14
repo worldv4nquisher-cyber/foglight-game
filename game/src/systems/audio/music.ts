@@ -1,4 +1,7 @@
 import { MUSIC_XFADE_SEC, type AudioSystem } from '@/systems/AudioSystem';
+import type { Game } from '@/core/Game';
+import { LEVELS, type LevelId } from '@/scenes/levels';
+import type { EndingMusic } from './endingMusic';
 import { sfxGain } from '@/systems/audio/sfxBank';
 
 /** 曲目增益（线性）= manifest gainDb（033 改：主菜单曲 +0.3 dB，见 musicLevels.ts） */
@@ -34,6 +37,21 @@ export function switchMusic(
 }
 
 export type LazyMusicResult = MusicSwitch | 'stale';
+
+/** 二、三章在 enter 首次 await 前注册，首帧可能在场景资源加载期间到达。 */
+export function bindChapterMusic(game: Game, id: LevelId, ending?: EndingMusic): () => void {
+  let disposed = false;
+  const allowed = (): boolean => !disposed && (!ending || ending.ignitedAt === null);
+  const off = game.events.once('scene:firstFrame', () => {
+    if (!allowed()) return;
+    void switchMusicLazy(game.audio, (key) => game.assets.loadAudio(key), LEVELS[id].music, allowed);
+    void ending?.prefetch();
+  });
+  return () => {
+    disposed = true;
+    off();
+  };
+}
 
 /**
  * 懒加载场景曲（033 改，制作人 c0d81c9 反馈）：S1 曲不随 s1 组预下载，场景首帧渲染后才调这里。

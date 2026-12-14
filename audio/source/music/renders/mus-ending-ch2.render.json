@@ -1,0 +1,230 @@
+{
+ "samplers": {
+  "piano": [
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_004.wav",
+    "midi": 29,
+    "layer": 0,
+    "cents": 5.7,
+    "gainDb": 4.5
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_006.wav",
+    "midi": 33,
+    "layer": 0,
+    "cents": -3.6,
+    "gainDb": 6.0
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_008.wav",
+    "midi": 37,
+    "layer": 0,
+    "cents": -10.5,
+    "gainDb": -2.12
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_010.wav",
+    "midi": 41,
+    "layer": 0,
+    "cents": 1.1,
+    "gainDb": 1.5
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_012.wav",
+    "midi": 45,
+    "layer": 0,
+    "cents": -11.7,
+    "gainDb": -2.51
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_014.wav",
+    "midi": 49,
+    "layer": 0,
+    "cents": -0.7,
+    "gainDb": -5.13
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_016.wav",
+    "midi": 53,
+    "layer": 0,
+    "cents": -0.5,
+    "gainDb": -0.4
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_018.wav",
+    "midi": 57,
+    "layer": 0,
+    "cents": 5.6,
+    "gainDb": 4.56
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_020.wav",
+    "midi": 61,
+    "layer": 0,
+    "cents": 2.3,
+    "gainDb": -0.99
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_022.wav",
+    "midi": 65,
+    "layer": 0,
+    "cents": 1.8,
+    "gainDb": -6.0
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_024.wav",
+    "midi": 69,
+    "layer": 0,
+    "cents": 2.2,
+    "gainDb": -4.82
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_026.wav",
+    "midi": 73,
+    "layer": 0,
+    "cents": 4.8,
+    "gainDb": -6.0
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_028.wav",
+    "midi": 77,
+    "layer": 0,
+    "cents": 4.6,
+    "gainDb": 3.12
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_030.wav",
+    "midi": 81,
+    "layer": 0,
+    "cents": 11.2,
+    "gainDb": 1.51
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_032.wav",
+    "midi": 85,
+    "layer": 0,
+    "cents": 0.0,
+    "gainDb": 6.0
+   },
+   {
+    "file": "Keys/Upright Piano/Player_dyn1_rr1_034.wav",
+    "midi": 89,
+    "layer": 0,
+    "cents": 20.5,
+    "gainDb": 4.13
+   }
+  ],
+  "cello": [
+   {
+    "file": "Strings/Cello Section/susvib/susvib_A2_v1_1.wav",
+    "midi": 57,
+    "layer": 0,
+    "cents": -1.5,
+    "gainDb": -0.13
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_B1_v1_1.wav",
+    "midi": 47,
+    "layer": 0,
+    "cents": 0.2,
+    "gainDb": -3.5
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_B3_v1_1.wav",
+    "midi": 71,
+    "layer": 0,
+    "cents": 2.4,
+    "gainDb": 2.28
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_C1_v1_1.wav",
+    "midi": 36,
+    "layer": 0,
+    "cents": 0.7,
+    "gainDb": 0.21
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_C3_v1_1.wav",
+    "midi": 60,
+    "layer": 0,
+    "cents": 0.7,
+    "gainDb": -1.22
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_D2_v1_1.wav",
+    "midi": 50,
+    "layer": 0,
+    "cents": -1.2,
+    "gainDb": -1.2
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_D4_v1_1.wav",
+    "midi": 74,
+    "layer": 0,
+    "cents": 2.5,
+    "gainDb": 2.55
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_E1_v1_1.wav",
+    "midi": 40,
+    "layer": 0,
+    "cents": -2.9,
+    "gainDb": 6.0
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_E3_v1_1.wav",
+    "midi": 64,
+    "layer": 0,
+    "cents": -2.0,
+    "gainDb": -0.73
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_F2_v1_1.wav",
+    "midi": 53,
+    "layer": 0,
+    "cents": -1.0,
+    "gainDb": 1.11
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_F4_v1_1.wav",
+    "midi": 77,
+    "layer": 0,
+    "cents": 2.3,
+    "gainDb": -0.13
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_G1_v1_1.wav",
+    "midi": 43,
+    "layer": 0,
+    "cents": 0.2,
+    "gainDb": -3.02
+   },
+   {
+    "file": "Strings/Cello Section/susvib/susvib_G3_v1_1.wav",
+    "midi": 67,
+    "layer": 0,
+    "cents": 0.8,
+    "gainDb": -2.83
+   }
+  ]
+ },
+ "used": [
+  "Keys/Upright Piano/Player_dyn1_rr1_008.wav",
+  "Keys/Upright Piano/Player_dyn1_rr1_010.wav",
+  "Keys/Upright Piano/Player_dyn1_rr1_012.wav",
+  "Keys/Upright Piano/Player_dyn1_rr1_014.wav",
+  "Keys/Upright Piano/Player_dyn1_rr1_016.wav",
+  "Keys/Upright Piano/Player_dyn1_rr1_018.wav",
+  "Keys/Upright Piano/Player_dyn1_rr1_020.wav",
+  "Keys/Upright Piano/Player_dyn1_rr1_022.wav",
+  "Keys/Upright Piano/Player_dyn1_rr1_024.wav",
+  "Keys/Upright Piano/Player_dyn1_rr1_026.wav",
+  "Keys/Upright Piano/Player_dyn1_rr1_028.wav",
+  "Strings/Cello Section/susvib/susvib_A2_v1_1.wav",
+  "Strings/Cello Section/susvib/susvib_B1_v1_1.wav",
+  "Strings/Cello Section/susvib/susvib_D2_v1_1.wav",
+  "Strings/Cello Section/susvib/susvib_E1_v1_1.wav",
+  "Strings/Cello Section/susvib/susvib_F2_v1_1.wav",
+  "Strings/Cello Section/susvib/susvib_G1_v1_1.wav"
+ ]
+}
