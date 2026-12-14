@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
+import { playFoley } from '@/systems/audio/foley';
 import { t } from '@/content/text';
 import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
 import { disposeObject3D } from '@/core/dispose';
@@ -45,11 +47,6 @@ const CAMERAS: Record<Mechanism, readonly [eye: Point, target: Point]> = {
   mirror: [[0.0, 4.4, -8.2], [0.0, 6.2, -25.2]],
 };
 
-const AMBIENT = [
-  ['amb-waves-near', 0.24],
-  ['amb-wind-soft', 0.16],
-] as const;
-
 export class NaveScene extends BaseScene {
   readonly name: string;
   override savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null;
@@ -76,6 +73,7 @@ export class NaveScene extends BaseScene {
   private ready = false;
   private readonly seenHints = new Set<string>();
   private readonly shot;
+  private soundscape?: Ambience;
 
   constructor(
     game: Game,
@@ -102,9 +100,11 @@ export class NaveScene extends BaseScene {
   }
 
   private playSfx(key: string, volume = 0.75): void {
-    if (!this.game.assets.has(key)) return;
-    const buf = this.game.assets.getAudio(key);
-    if (buf) this.game.audio.playBuffer(buf, volume);
+    this.soundscape?.play(key, volume);
+  }
+
+  private get listener(): AmbienceCtx {
+    return { indoor: false, pos: this.rig.body.position, water: this.puzzles.waterLevel };
   }
 
   override async enter(): Promise<void> {
@@ -158,12 +158,12 @@ export class NaveScene extends BaseScene {
     this.physics.killY = -1.6;
     this.physics.onFallOut = () => void this.rig.controller.teleportTo(v(CLOISTER_SAFE));
 
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch3-s1');
+    const AMBIENT = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
       switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
       for (const [key, vol] of AMBIENT) {
-        if (!this.game.assets.has(key)) continue;
-        const buffer = this.game.assets.getAudio(key);
-        if (buffer) this.game.audio.startLoop(key, { buffer, volume: vol });
+        this.soundscape?.startLoop(key, vol);
       }
     }
 
@@ -256,6 +256,7 @@ export class NaveScene extends BaseScene {
     if (this.puzzles.clueRead) {
       entries.push('【西侧廊柱】半截泡白的麻绳还系在旧缆桩上，石缝里卡着裂开的「苇」字木匣——父亲的船在这里停过，备用棱镜已经不在匣里。');
     }
+    this.soundscape?.play('sfx-paper-open', 0.57);
     this.openReading('沉廊泊口 · 记录', entries);
   }
 
@@ -377,6 +378,7 @@ export class NaveScene extends BaseScene {
     if (near(CLUE_POS, 2.6)) {
       use('查看断缆与「苇」字木匣', () => {
         p.clueRead = true;
+        playFoley(this.game.audio, 'timber', 0.38, 1.28);
         this.openReading('西侧廊柱 · 断缆与木匣', [
           '潮退之后，浸白的断缆从石柱缆桩垂在湿滑的石板上——绳口是被浪扯断的，不是解开的。',
           '旁边石缝里卡着一只磕裂的木匣，匣盖上还认得出「苇」字。匣子空着，备用棱镜不在这里。',
@@ -421,6 +423,10 @@ export class NaveScene extends BaseScene {
     }
 
     const events = this.puzzles.fixedUpdate(dt);
+    this.soundscape?.update(dt, this.listener, {
+      'sfx-raft-push-loop': this.puzzles.bargeMoving ? 0.55 : 0,
+      'sfx-beam-hum-loop': this.puzzles.beamActive && !this.puzzles.gateOpen ? 0.36 : 0,
+    });
     this.colliders.sync(this.puzzles);
 
     if (events.bargeJustLocked) {
@@ -451,6 +457,7 @@ export class NaveScene extends BaseScene {
     if (this.recall > 0) {
       this.recall -= dt;
     } else if (this.puzzles.isColdWater(this.rig.body.position)) {
+      this.playSfx('sfx-splash-cold', 0.61);
       void this.rig.controller.teleportTo(v(CLOISTER_SAFE));
       this.rig.controller.halt();
       this.game.ui.hud.toast(t('ch1.common.tide_return'));
@@ -486,7 +493,7 @@ export class NaveScene extends BaseScene {
     this.pierCutaway?.reset();
     this.closeReading();
     this.exitMechanism();
-    for (const [key] of AMBIENT) this.game.audio.stopLoop(key);
+    this.soundscape?.stop(0.35);
     this.art?.dispose();
     this.game.ui.hud.setPrompt(null);
     this.game.ui.hud.setPuzzleBar(null);

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
+import { playFoley } from '@/systems/audio/foley';
 import { t } from '@/content/text';
 import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
 import { disposeObject3D } from '@/core/dispose';
@@ -15,7 +17,7 @@ import { SkyDome, SKY_CLOUDS_KEY } from '@/world/SkyDome';
 import { v } from './geometry';
 import {
   addHarbourColliders, BOAT_FROM, BOAT_TO, BOARDING, COUNTERWEIGHT, CRANE_CONTROL, GATE_CONTROL, type HarbourPuzzles,
-  MARKET_DOOR, QUAY_END, QUAY_START, WATCH_POST,
+  MARKET_DOOR, QUAY_END, QUAY_START, WATCH_POST, WATER_SEAM,
 } from './harbour';
 import { HARBOUR_ASSETS, HarbourArt, MARKET_LINES, NOTICE_LINES } from './harbourArt';
 import { STAGES, VIEWS, type Point, type Travel } from './layout';
@@ -28,10 +30,6 @@ const cameras: Record<Mechanism, readonly [Point, Point]> = {
   gate: [[11.7, 6.05, -8.85], [5.7, 1.35, -14.06]],
   crane: [[13, 14, -21.35], [3.0, 10, -40.0]],
 };
-const ambient = [
-  ['amb-waves-near', 0.28], ['amb-rain-light', 0.22], ['amb-wind-soft', 0.12],
-] as const;
-
 export class HarbourScene extends BaseScene {
   readonly name: string;
   override savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null;
@@ -46,6 +44,7 @@ export class HarbourScene extends BaseScene {
   private rig!: PlayerRig;
   private cutaway: OcclusionCutaway | null = null;
   private readonly shot;
+  private soundscape?: Ambience;
   private readonly crate = addHarbourColliders(this.physics);
   private readonly cam = new THREE.PerspectiveCamera();
   private art!: HarbourArt;
@@ -76,6 +75,12 @@ export class HarbourScene extends BaseScene {
     this.follow.yaw = 0;
     this.follow.pitch = 0.04;
     this.cleanups.push(() => this.follow.dispose());
+  }
+
+  private get listener(): AmbienceCtx {
+    const pos = this.rig.body.position;
+    const water = pos.z >= WATER_SEAM ? this.puzzles.outer.level : this.puzzles.inner.level;
+    return { indoor: false, pos, water };
   }
 
   override async enter(): Promise<void> {
@@ -114,13 +119,14 @@ export class HarbourScene extends BaseScene {
     })));
     this.entities.add(this.rig.entity);
     this.rig.visual.visible = !this.shot;
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch2-s1');
+    const ambient = this.soundscape?.initialMix(this.listener) ?? [];
     this.physics.killY = -4;
     this.physics.onFallOut = () => { void this.recall(); };
     this.puzzles.tides.onRecall = () => this.recall();
     if (!this.shot) switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
     for (const [key, volume] of ambient) {
-      const buffer = this.game.assets.getAudio(key);
-      if (buffer) this.game.audio.startLoop(key, { buffer, volume });
+      this.soundscape?.startLoop(key, volume);
     }
     this.game.ui.hud.show();
     this.game.ui.hud.setLocation(t('ch2.loc.s1'));
@@ -130,12 +136,12 @@ export class HarbourScene extends BaseScene {
   }
 
   private recall(): Promise<void> {
+    this.cue('sfx-splash-cold');
     return this.rig.controller.teleportTo(v(this.puzzles.crossed ? QUAY_END : QUAY_START));
   }
 
   private cue(id: string): void {
-    const audio = this.game.assets.getAudio(id);
-    if (audio) this.game.audio.playBuffer(audio, 0.65);
+    this.soundscape?.play(id, 0.65);
   }
 
   private enterMechanism(id: Mechanism): void {
@@ -211,6 +217,7 @@ export class HarbourScene extends BaseScene {
       if (this.mechanism === 'gate' && p.closeGate()) {
         this.cue('sfx-gate-open');
       } else if (this.mechanism === 'tide' && p.waitForTide()) {
+        this.cue(p.outer.state === 'high' ? 'sfx-tide-rise' : 'sfx-tide-fall');
         this.exitMechanism();
       } else if (this.mechanism === 'crane' && p.operateCrane()) {
         this.cue('sfx-valve-turn');
@@ -252,6 +259,7 @@ export class HarbourScene extends BaseScene {
       this.journal = null;
     }, { once: true });
     this.journal = dialog;
+    this.soundscape?.play('sfx-paper-open', 0.57);
     this.rig.controller.halt();
     dialog.showModal();
   }
@@ -297,7 +305,16 @@ export class HarbourScene extends BaseScene {
       if (this.mechanism) this.useMechanism();
       else this.explore();
     }
+    const phase = p.crane;
+    const progress = p.boatProgress;
     p.fixedUpdate(dt);
+    if (phase !== p.crane) playFoley(this.game.audio, p.crane === 'landed' ? 'timber' : 'cable', 0.48);
+    if (p.sailing && Math.floor(progress * 3) !== Math.floor(p.boatProgress * 3)) {
+      playFoley(this.game.audio, 'oar', 0.54, 0.9);
+    }
+    this.soundscape?.update(dt, this.listener, {
+      'sfx-lens-rotate-loop': p.craneMoving ? 0.48 : 0,
+    });
     this.crate.enabled = p.crane === 'landed';
     if (p.sailing) {
       const t = THREE.MathUtils.smoothstep(p.boatProgress, 0, 1);
@@ -350,7 +367,7 @@ export class HarbourScene extends BaseScene {
     this.ready = false;
     this.journal?.close();
     this.exitMechanism();
-    for (const [key] of ambient) this.game.audio.stopLoop(key);
+    this.soundscape?.stop(0.35);
     this.game.ui.hud.setPrompt(null);
     this.game.ui.hud.hide();
     if (!this.leaving) this.game.ui.fade.set(0);

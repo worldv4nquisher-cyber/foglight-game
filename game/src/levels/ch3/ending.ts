@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
+import type { Ambience } from '@/levels/ambience';
 import { disposeObject3D } from '@/core/dispose';
 import type { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { CameraTrack, makePose } from '@/systems/camera/CameraTrack';
@@ -21,6 +22,7 @@ import {
 
 export interface Ch3EndingHost {
   game: Game;
+  soundscape?: Ambience;
   scene: THREE.Scene;
   cameraFollow: CameraFollowSystem;
   alive(): boolean;
@@ -87,6 +89,10 @@ export class Ch3Ending {
 
   get t(): number {
     return this.player.t;
+  }
+
+  get lensRotating(): boolean {
+    return this.active && !this.endedBy && this.t < CH3_ENDING_T.chapelVision;
   }
 
   get shot(): string | null {
@@ -157,11 +163,13 @@ export class Ch3Ending {
 
   private onCue(id: (typeof CH3_ENDING_CUE_LIST)[number][0]): void {
     if (id === 'bell_echo') {
-      const buf = this.h.game.assets.getAudio('sfx-tide-bell-ring');
-      if (buf) this.h.game.audio.playBuffer(buf, 0.35);
+      this.h.soundscape?.play('sfx-tide-bell-ring', 0.43, 0.74, -0.16);
       return;
     }
+    if (id === 'three_lights') this.h.soundscape?.play('sfx-beam-connect', 0.36, 0.8);
+    if (id === 'north_ice') this.h.soundscape?.play('amb-foghorn-far', 0.48, 0.78, 0.37);
     if (id === 'chapel_vision') {
+      this.h.soundscape?.play('sfx-tide-bell-ring', 0.2, 1.25, 0.35);
       const { cameraFollow } = this.h;
       this.applyCamera(CH3_ENDING_T.chapelVision);
       void cameraFollow.playCutscene(

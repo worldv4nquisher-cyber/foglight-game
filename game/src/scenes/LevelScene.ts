@@ -242,7 +242,7 @@ export abstract class LevelScene extends BaseScene {
     } else switchMusic(audio, (k) => this.game.assets.getAudio(k), music);
     this.pushLoop = new PushLoop(events);
     const amb = AMBIENCE[this.level.id];
-    this.ambience = amb ? new Ambience(events, amb) : null;
+    this.ambience = amb ? new Ambience(events, amb, { cinematic: () => this.cameraFollow.cutsceneName !== null }) : null;
     this.cleanups.push(
       events.on('quality:changed', () => this.applyQuality()),
       () => this.interaction.dispose(),

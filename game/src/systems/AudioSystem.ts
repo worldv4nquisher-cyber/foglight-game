@@ -115,6 +115,7 @@ interface LoopVoice {
   source: AudioScheduledSourceNode;
   gain: GainNode;
   volume: number;
+  fallback?: boolean;
 }
 
 export interface LoopStartOptions {
@@ -152,6 +153,7 @@ export class AudioSystem {
   /** 游戏自己暂停了音频（暂停菜单 / 切后台）：这期间手势不擅自恢复，等 resume() */
   private pausedByGame = false;
   private loops = new Map<string, LoopVoice>();
+  private tails = new Map<string, LoopVoice>();
 
   /** context：测试时注入假的 AudioContext；不传 = 按浏览器创建 */
   constructor(context?: AudioContext | null) {
@@ -270,6 +272,39 @@ export class AudioSystem {
     if (route) route(this.context, g, this.sfxGain);
     else g.connect(this.sfxGain);
     src.start();
+  }
+
+  /** 带声像或可中止余响的场景音效。 */
+  playCue(buffer: AudioBuffer, volume = 1, rate = 1, pan = 0, tail?: string): void {
+    if (!pan && !tail) return this.playBuffer(buffer, volume, rate);
+    if (!this.context || !this.sfxGain || this.context.state !== 'running') return;
+    const src = this.context.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const g = this.context.createGain();
+    g.gain.value = volume;
+    src.connect(g);
+    if (pan && this.context.createStereoPanner) {
+      const panner = this.context.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(panner).connect(this.sfxGain);
+    } else g.connect(this.sfxGain);
+    if (tail) {
+      const prev = this.tails.get(tail);
+      if (prev) this.releaseVoice(prev, 0.12);
+      this.tails.set(tail, { source: src, gain: g, volume });
+      src.onended = () => {
+        if (this.tails.get(tail)?.source === src) this.tails.delete(tail);
+        src.disconnect();
+        g.disconnect();
+      };
+    }
+    src.start();
+  }
+
+  stopSceneTails(): void {
+    for (const v of this.tails.values()) this.releaseVoice(v, 0.28);
+    this.tails.clear();
   }
 
   /** 有 buffer 就播 buffer，否则播合成占位音 */
@@ -543,8 +578,23 @@ export class AudioSystem {
     } else gain.gain.setValueAtTime(volume, now);
     source.connect(gain).connect(this.sfxGain);
     source.start(now);
-    this.loops.set(name, { source, gain, volume });
+    this.loops.set(name, { source, gain, volume, fallback: !opts.buffer });
     return true;
+  }
+
+  /** 跟随听点改变增益，不重起循环。 */
+  setLoopVolume(name: string, volume: number): void {
+    const v = this.loops.get(name);
+    if (!v || !this.context) return;
+    if (v.fallback) volume *= gameplay.audio.loopFallbackVolume;
+    if (Math.abs(volume - v.volume) < 0.001) return;
+    const now = this.context.currentTime;
+    const p = v.gain.gain;
+    const cur = p.value;
+    p.cancelScheduledValues(now);
+    p.setValueAtTime(cur, now);
+    p.linearRampToValueAtTime(volume, now + 0.32);
+    v.volume = volume;
   }
 
   /** 按名字停循环音（淡出后停止并断开）。没在播返回 false */
@@ -597,6 +647,7 @@ export class AudioSystem {
 
   dispose(): void {
     this.stopMusic();
+    this.stopSceneTails();
     this.stopAllLoops(0);
     this.removeUnlockListeners();
     this.context?.removeEventListener?.('statechange', this.onStateChange);

@@ -41,7 +41,9 @@ export function bindPuzzleSfx(events: EventBus, now: () => number = () => perfor
     events.on('interact:pushEnd', ({ id }) => {
       if (PUSH_LOOPS[id] && /raft/.test(id)) play('sfx-raft-lock');
     }),
-    events.on('tide:changing', ({ state }) => play(state === 'high' ? 'sfx-tide-rise' : 'sfx-tide-fall')),
+    events.on('tide:changing', ({ state }) => events.emit('sfx:play', {
+      id: state === 'high' ? 'sfx-tide-rise' : 'sfx-tide-fall', volume: 0.55,
+    })),
     events.on('tide:recall', () => play('sfx-splash-cold')),
   ];
   return () => {

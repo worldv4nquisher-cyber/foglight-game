@@ -28,6 +28,10 @@ export const BELL_TOWER_ART_ENTRIES = manifest.filter(
     || key === SKY_CLOUDS_KEY
     || key === 'amb-wind-soft'
     || key === 'amb-waves-crash'
+    || key === 'amb-wind-tower'
+    || key === 'amb-water-in-tower'
+    || key === 'sfx-ignite-ready-loop'
+    || key === 'sfx-lens-rotate-loop'
     || key === 'sfx-tide-rise'
     || key === 'sfx-tide-fall'
     || key === 'sfx-mirror-click'

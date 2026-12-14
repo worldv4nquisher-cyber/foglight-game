@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
 import { t } from '@/content/text';
 import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
 import { disposeObject3D } from '@/core/dispose';
@@ -18,6 +19,7 @@ import type { Ch3Travel } from './NaveScene';
 import {
   ALCOVE_SLUICE_POS,
   ALCOVE_STAIR_TOP,
+  BASS_BELL_POS,
   BASS_BELL_STAND,
   CHIME_CORD_POS,
   EAST_BELL_POS,
@@ -41,11 +43,6 @@ const CAMERAS: Record<Mechanism, readonly [eye: Point, target: Point]> = {
   westHood: [[-16.4, 16.8, -53.8], [-1.5, 13.0, -69.5]],
 };
 
-const AMBIENT = [
-  ['amb-waves-near', 0.22],
-  ['amb-wind-soft', 0.28],
-] as const;
-
 export class TerraceScene extends BaseScene {
   readonly name: string;
   override savePoint: { chapterId: string; sceneId: string; chapterComplete?: boolean } | null;
@@ -60,6 +57,7 @@ export class TerraceScene extends BaseScene {
   private rig!: PlayerRig;
   private readonly sky = new SkyDome(220);
   private readonly shot;
+  private soundscape?: Ambience;
   private readonly cam = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 
   private colliders!: TerraceColliders;
@@ -96,6 +94,10 @@ export class TerraceScene extends BaseScene {
     this.follow.yaw = Math.atan2(-heading.x, -heading.z);
     this.follow.pitch = Math.atan2(heading.y - 1.35, Math.hypot(heading.x, heading.z));
     this.cleanups.push(() => this.follow.dispose());
+  }
+
+  private get listener(): AmbienceCtx {
+    return { indoor: false, pos: this.rig.body.position, water: this.puzzles.alcoveWaterLevel };
   }
 
   override async enter(): Promise<void> {
@@ -150,12 +152,12 @@ export class TerraceScene extends BaseScene {
       this.game.ui.hud.toast(t('ch1.common.tide_return'));
     };
 
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch3-s2');
+    const AMBIENT = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
       switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
       for (const [key, vol] of AMBIENT) {
-        if (!this.game.assets.has(key)) continue;
-        const buffer = this.game.assets.getAudio(key);
-        if (buffer) this.game.audio.startLoop(key, { buffer, volume: vol });
+        this.soundscape?.startLoop(key, vol);
       }
     }
 
@@ -175,9 +177,23 @@ export class TerraceScene extends BaseScene {
   }
 
   private playSfx(key: string, volume = 0.72): void {
-    if (!this.game.assets.has(key)) return;
-    const buf = this.game.assets.getAudio(key);
-    if (buf) this.game.audio.playBuffer(buf, volume);
+    this.soundscape?.play(key, volume);
+  }
+
+  private bellPan(point: Point): number {
+    const direction = v(point).sub(this.rig.body.position).normalize();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    return 0.58 * direction.dot(right);
+  }
+
+  private bassStrike(solo: boolean): void {
+    const pan = this.bellPan(BASS_BELL_POS);
+    if (this.puzzles.bassBellFree) {
+      this.soundscape?.play('sfx-tide-bell-ring', solo ? 0.84 : 0.71, 0.67, pan);
+    } else {
+      this.soundscape?.play('sfx-tide-bell-clapper', 0.47, 0.61, pan);
+      this.soundscape?.play('sfx-splash-cold', 0.23, 0.82, pan);
+    }
   }
 
   private enterMechanism(id: Mechanism): void {
@@ -261,6 +277,7 @@ export class TerraceScene extends BaseScene {
         : '· 沉碑廊的石碑上刻着旧航道与三钟方位的图案。',
       `· 当前进度：低音钟石龛（${this.puzzles.bassBellFree ? '已排空' : '浸水中'}）｜东崖传声罩（${this.puzzles.eastAligned ? '已对准望海亭' : '偏离'}）｜西拱传声罩（${this.puzzles.westAligned ? '已对准望海亭' : '偏离'}）｜断桥浓雾（${this.puzzles.bridgeWalkable ? '已震散显桥' : '封锁中'}）`,
     ];
+    this.soundscape?.play('sfx-paper-open', 0.57);
     this.openReading('汐的记录 · 听钟坪', entries);
   }
 
@@ -306,7 +323,7 @@ export class TerraceScene extends BaseScene {
     if (m === 'eastHood') {
       if (stepDir !== 0) {
         this.puzzles.stepEastHood(stepDir);
-        this.playSfx('sfx-mirror-click', 0.72);
+        this.soundscape?.play('sfx-dial-click', 0.63, 1.12);
         if (this.puzzles.eastAligned) {
           this.game.ui.hud.toast('东崖传声罩已对准望海亭断桥！');
         }
@@ -322,7 +339,7 @@ export class TerraceScene extends BaseScene {
     } else {
       if (stepDir !== 0) {
         this.puzzles.stepWestHood(stepDir);
-        this.playSfx('sfx-mirror-click', 0.72);
+        this.soundscape?.play('sfx-dial-click', 0.63, 0.88);
         if (this.puzzles.westAligned) {
           this.game.ui.hud.toast('西拱传声罩已对准望海亭断桥！');
         }
@@ -382,7 +399,7 @@ export class TerraceScene extends BaseScene {
       }
       if (!p.chimeActive && input.consumePressed('interact')) {
         p.pullChimeCord();
-        this.playSfx('sfx-tide-bell-ring', 0.8);
+        this.soundscape?.play('sfx-tide-bell-ring', 0.59, 1.25, this.bellPan(EAST_BELL_POS));
         if (!p.bassBellFree) {
           ui.hud.toast('东、西两钟鸣响，但下方低音大钟浸在海水中发闷——先排空石龛积水。');
         } else if (!p.eastAligned || !p.westAligned) {
@@ -437,11 +454,10 @@ export class TerraceScene extends BaseScene {
       ui.hud.setPrompt(p.bassBellFree ? 'E\u3000试敲低音大钟（已悬空）' : 'E\u3000试敲低音大钟（浸水中）');
       if (input.consumePressed('interact')) {
         this.art.triggerBassSoloRing();
+        this.bassStrike(true);
         if (p.bassBellFree) {
-          this.playSfx('sfx-tide-bell-ring', 0.88);
           ui.hud.toast('低音大钟完全悬空，浑厚长鸣回荡在海峡上空。');
         } else {
-          this.playSfx('sfx-tide-bell-clapper', 0.45);
           ui.hud.toast('钟底半浸在海水里，只发出沉闷水声——回到露台打开石龛水闸排水。');
         }
       }
@@ -454,6 +470,7 @@ export class TerraceScene extends BaseScene {
       if (input.consumePressed('interact')) {
         const firstRead = !p.logRead;
         p.logRead = true;
+        this.soundscape?.play('sfx-paper-flip', 0.6);
         this.openReading(
           '沈婆婆的值班日志与停摆怀表',
           [
@@ -504,20 +521,19 @@ export class TerraceScene extends BaseScene {
     }
 
     const events = this.puzzles.fixedUpdate(dt);
+    this.soundscape?.update(dt, this.listener);
     this.colliders.sync(this.puzzles);
 
     if (events.alcoveJustDrained) {
       this.game.ui.hud.toast('石龛积水已排空，低音大钟完全悬空，可以清越共鸣了。');
     }
     if (events.chimeMidHit) {
-      this.playSfx('sfx-tide-bell-ring', 0.72);
+      this.soundscape?.play('sfx-tide-bell-ring', 0.58, 1, this.bellPan(WEST_BELL_POS));
     }
-    if (events.chimeBassHit) {
-      this.playSfx(this.puzzles.bassBellFree ? 'sfx-tide-bell-ring' : 'sfx-tide-bell-clapper', this.puzzles.bassBellFree ? 0.92 : 0.4);
-    }
+    if (events.chimeBassHit) this.bassStrike(false);
     if (events.bridgeJustRevealed) {
-      this.playSfx('sfx-beam-connect', 0.85);
-      this.playSfx('sfx-gate-open', 0.85);
+      this.playSfx('sfx-beam-connect', 0.48);
+      this.playSfx('sfx-gate-open', 0.54);
       this.game.ui.hud.toast('三道冷白雾环在断桥上空轰然交汇，厚雾退开，昔日旧桥在雾中显形！');
     }
     if (events.bridgeJustWalkable) {
@@ -538,6 +554,7 @@ export class TerraceScene extends BaseScene {
     // Smooth cold-water recall if Xi wades down into the flooded bass bell alcove
     if (this.coldCooldown > 0) this.coldCooldown -= dt;
     if (this.coldCooldown <= 0 && this.puzzles.isColdAlcoveWater(this.rig.body.position)) {
+      this.playSfx('sfx-splash-cold', 0.61);
       this.coldCooldown = 1.5;
       void this.rig.controller.teleportTo(v(ALCOVE_STAIR_TOP));
       this.game.ui.hud.toast(t('ch1.common.tide_return'));
@@ -557,7 +574,7 @@ export class TerraceScene extends BaseScene {
     this.ready = false;
     this.exitMechanism();
     this.closeReading();
-    for (const [key] of AMBIENT) this.game.audio.stopLoop(key);
+    this.soundscape?.stop(0.35);
     this.art?.dispose();
     this.sky.dispose();
     this.game.ui.hud.setPrompt(null);

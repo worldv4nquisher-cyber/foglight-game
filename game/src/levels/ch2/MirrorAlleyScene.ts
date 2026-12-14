@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { manifest } from '@/assets/manifest';
 import { t } from '@/content/text';
 import type { Game } from '@/core/Game';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
 import { disposeObject3D } from '@/core/dispose';
 import { createPlayer, type PlayerRig } from '@/entities/createPlayer';
 import { EntityManager } from '@/entities/EntityManager';
@@ -20,10 +21,9 @@ import { OcclusionCutaway } from '@/render/occlusionCutaway';
 
 const stage = STAGES.s2;
 const RETURN_TO_HARBOUR: Point = [5.8, 11, -42.35];
-const ambient = [['amb-waves-near', 0.22], ['amb-wind-soft', 0.25]] as const;
 const click = 'sfx-mirror-click', bell = 'sfx-tide-bell-ring';
 const assets = manifest.filter(({ key }) => key.startsWith('char-xi') || key.startsWith('tex-xi')
-  || key === click || key === bell || ambient.some(([id]) => id === key));
+  || key === click || key === bell || key === 'amb-waves-far' || key === 'amb-wind-soft');
 const mirrorNames = () => [t('ch2.s2.mirror.0'), t('ch2.s2.mirror.1'), t('ch2.s2.mirror.2'), t('ch2.s2.mirror.3')] as const;
 const cameras: readonly (readonly [Point, Point])[] = [
   [[5, 24, -69], [3.9, 20.35, -58]],
@@ -42,8 +42,10 @@ export class MirrorAlleyScene extends BaseScene {
   private cutaway: OcclusionCutaway | null = null;
   private readonly art: MirrorAlleyArt;
   private readonly shot;
+  private soundscape?: Ambience;
   private readonly puzzleCamera = new THREE.PerspectiveCamera();
   private adjusting: number | null = null;
+  private hearingBeam = false;
   private popContext: (() => void) | null = null;
   private recall: Point;
   private leaving = false;
@@ -71,6 +73,10 @@ export class MirrorAlleyScene extends BaseScene {
     this.art = new MirrorAlleyArt(this.physics);
   }
 
+  private get listener(): AmbienceCtx {
+    return { indoor: false, pos: this.rig.body.position };
+  }
+
   override async enter(): Promise<void> {
     if (!this.shot) await this.game.assets.loadEntries(assets);
     this.rig = createPlayer(this.game, this.physics, v(this.spawn), () => this.follow.moveYaw);
@@ -93,11 +99,12 @@ export class MirrorAlleyScene extends BaseScene {
     this.game.ui.hud.show();
     this.game.ui.hud.el.classList.add('ch2-mirror-hud');
     this.game.ui.hud.setLocation(t('ch2.loc.s2'));
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch2-s2');
+    const ambient = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
       switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
       for (const [id, volume] of ambient) {
-        const buffer = this.game.assets.getAudio(id);
-        if (buffer) this.game.audio.startLoop(id, { buffer, volume });
+        this.soundscape?.startLoop(id, volume);
       }
     }
     this.ready = true;
@@ -121,6 +128,7 @@ export class MirrorAlleyScene extends BaseScene {
 
   private begin(index: number, position: Point): void {
     this.adjusting = index;
+    this.hearingBeam = this.relay.trace().lit > index;
     this.recall = position;
     const [eye, target] = cameras[index]!;
     this.puzzleCamera.position.copy(v(eye));
@@ -147,22 +155,25 @@ export class MirrorAlleyScene extends BaseScene {
       this.end();
       return;
     }
-    const wasSolved = this.relay.trace().received;
-    if (input.consumePressed('resetPuzzle')) this.relay.reset();
-    else {
+    const before = this.relay.trace();
+    if (input.consumePressed('resetPuzzle')) {
+      this.relay.reset();
+      this.soundscape?.play(click, 0.54, 0.77);
+    } else {
       const direction = input.consumePressed('partPrev') ? -1 : input.consumePressed('partNext') ? 1 : null;
       if (direction) {
         this.relay.turn(index, direction);
-        const buffer = this.game.assets.getAudio(click);
-        if (buffer) this.game.audio.playBuffer(buffer, 0.65);
+        this.soundscape?.play(click, 0.65, 1 + 0.04 * index);
       }
     }
     if (input.consumePressed('hint')) this.hint();
     const path = this.relay.trace();
-    if (!wasSolved && path.received) {
+    this.hearingBeam = path.lit > index;
+    if (!before.received && path.received) {
       ui.hud.toast(t('ch2.s2.toast.solved'));
-      const buffer = this.game.assets.getAudio(bell);
-      if (buffer) this.game.audio.playBuffer(buffer, 0.8);
+      this.soundscape?.play(bell, 0.74, 1.1);
+    } else if (path.lit > before.lit) {
+      this.soundscape?.play('sfx-beam-connect', 0.54, 0.88 + path.lit * 0.06);
     }
     const status = path.received ? t('ch2.s2.status.received') : path.lit > index ? t('ch2.s2.status.lit') : t('ch2.s2.status.unlit');
     ui.hud.setPrompt(t('ch2.s2.adjust.prompt', { name: mirrorNames()[index]!, detent: this.relay.detent(index) + 1, status }));
@@ -208,6 +219,9 @@ export class MirrorAlleyScene extends BaseScene {
       if (this.adjusting === null) this.explore();
       else this.adjust(this.adjusting);
     }
+    this.soundscape?.update(dt, this.listener, {
+      'sfx-beam-hum-loop': this.adjusting !== null && this.hearingBeam ? 0.34 : 0,
+    });
     this.entities.fixedUpdate(dt);
     this.physics.step(dt);
     this.rig.body.afterPhysics();
@@ -231,7 +245,7 @@ export class MirrorAlleyScene extends BaseScene {
 
   override exit(): void {
     this.end();
-    if (!this.shot) for (const [id] of ambient) this.game.audio.stopLoop(id);
+    this.soundscape?.stop(0.35);
     this.game.ui.hud.setPrompt(null);
     this.game.ui.hud.el.classList.remove('ch2-mirror-hud');
     this.game.ui.hud.hide();

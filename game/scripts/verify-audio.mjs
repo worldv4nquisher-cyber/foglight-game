@@ -6,6 +6,9 @@ import { readFileSync } from 'node:fs';
 import { AudioSystem } from '@/systems/AudioSystem';
 import { EventBus } from '@/core/EventBus';
 import { bindSfxFallback } from '@/systems/tide/tideScene';
+import { TideController } from '@/systems/tide/TideController';
+import { TideBell } from '@/systems/tide/TideBell';
+import { Object3D } from 'three';
 import { gameplay } from '@/config/gameplay';
 import { SfxBank, SFX_ALIASES, sfxGain, STEP_SURFACES } from '@/systems/audio/sfxBank';
 import { manifest } from '@/assets/manifest';
@@ -13,6 +16,7 @@ import { existsSync, statSync } from 'node:fs';
 import { IgniterHum } from '@/levels/s3/igniterHum';
 import { Footsteps, surfaceOf, STEP_M, SCENE_SURFACES } from '@/systems/audio/footsteps';
 import { AMBIENCE, Ambience, AMBIENCE_XFADE_SEC } from '@/levels/ambience';
+import { playFoley } from '@/systems/audio/foley';
 import { bindUiSfx, uiClickSfx } from '@/ui/uiSfx';
 import { bindPuzzleSfx, DIAL_GROUPS, MIRROR_FINE_MIN_SEC } from '@/systems/audio/puzzleSfx';
 import { BeamHum, PushLoop, BEAM_HUM_ID, LENS_ROTATE_ID, LENS_ROTATE_DELAY_SEC } from '@/systems/audio/loops';
@@ -169,6 +173,123 @@ test('startLoop：buffer 循环、默认淡入 loopFadeInSec、按名字可查',
   assert.deepEqual(lastRamp(g.gain), ['ramp', 1, 2 + cfg.loopFadeInSec]);
   assert.ok(a.isLooping('hum'));
   assert.deepEqual(a.loopNames, ['hum']);
+});
+
+test('混音：随位置平滑推拉而非重起；演出压低环境，机关启停独立；切场淡出', () => {
+  const ctx = new FakeContext();
+  const audio = new AudioSystem(ctx);
+  const scene = Ambience.forScene({ audio, assets: { getAudio: key => ({ key, duration: 8 }) } }, 'ch3-s1');
+  const ctxAt = (z, water) => ({ pos: { x: 0, y: 2, z }, indoor: false, water });
+  for (const [key, volume] of scene.initialMix(ctxAt(5, 0))) scene.startLoop(key, volume);
+  const initial = ctx.sources.length;
+  assert.ok(initial > 0);
+  scene.update(0.1, ctxAt(5, 0));
+  assert.equal(ctx.sources.length, initial, '首次物理更新复用进场时已起播的环境音');
+  const wave = ctx.sources.find(s => s.buffer.key === 'amb-waves-near');
+  const gain = s => lastRamp(s.out[0].gain)[1];
+  const outside = gain(wave);
+  ctx.advance(1);
+  scene.update(0.1, ctxAt(-14, 0));
+  assert.ok(gain(wave) < outside);
+  assert.equal(lastRamp(wave.out[0].gain)[2], 1.32);
+  assert.equal(ctx.sources.filter(s => s.buffer.key === wave.buffer.key).length, 1);
+  const water = ctx.sources.find(s => s.buffer.key === 'amb-water-in-tower');
+  const low = gain(water);
+  scene.update(0.1, ctxAt(-14, 1.82));
+  const high = gain(water);
+  assert.ok(high > low);
+  scene.update(0.1, { ...ctxAt(-14, 1.82), cinematic: true }, { [BEAM_HUM_ID]: 0.36 });
+  assert.ok(gain(water) < high);
+  assert.equal(gain(ctx.sources.at(-1)), 0.36);
+  scene.update(0.1, ctxAt(-14, 1.82));
+  assert.equal(audio.isLooping(BEAM_HUM_ID), false);
+  assert.equal(gain(water), high);
+  scene.stop();
+  assert.deepEqual(audio.loopNames, []);
+  assert.ok(ctx.sources.every(s => s.stopped !== null));
+});
+
+test('三钟：不同音高可同时衰减，同一口复敲淡出旧尾音，切场不残留', () => {
+  const ctx = new FakeContext();
+  ctx.createStereoPanner = () => Object.assign(new FakeNode(ctx, 'pan'), { pan: new FakeParam(0) });
+  const audio = new AudioSystem(ctx);
+  const scene = Ambience.forScene({ audio, assets: { getAudio: () => ({ duration: 10 }) } }, 'ch3-s2');
+  const ring = (rate, pan) => scene.play('sfx-tide-bell-ring', 0.6, rate, pan);
+  ring(1.25, 0.5);
+  ring(1, -0.5);
+  ring(0.67, 0);
+  assert.deepEqual(ctx.sources.map(s => s.playbackRate.value), [1.25, 1, 0.67]);
+  assert.equal(ctx.sources[0].out[0].out[0].pan.value, 0.5);
+  assert.ok(ctx.sources.every(s => s.stopped === null));
+  ring(1.25, 0.3);
+  assert.equal(ctx.sources[0].stopped, 0.12);
+  ctx.advance(0.2);
+  audio.stopSceneTails();
+  assert.ok(ctx.sources.slice(1).every(s => s.stopped !== null));
+  ctx.advance(1);
+  assert.ok(ctx.sources.every(s => s.disconnected));
+});
+
+test('岸台敲钟：主钟清晰，钟锤、涨退潮同帧叠加为环境和音乐留出峰值余量', () => {
+  for (const initial of ['high', 'low']) {
+    const ctx = new FakeContext();
+    const events = new EventBus();
+    const tide = new TideController({ events, initial, id: 'shore' });
+    const bell = new TideBell({ id: 'bell', events, tide, object: new Object3D(), swing: new Object3D(), clapper: new Object3D() });
+    bindPuzzleSfx(events);
+    bindSfxFallback(events, new AudioSystem(ctx), key => ({ key, duration: 6 }));
+    bell.update(1 / 60);
+    bell.ring();
+    bell.update(1 / 60);
+    const gains = new Map(ctx.sources.map(s => [s.buffer.key, s.out[0].gain.value]));
+    const ring = gains.get('sfx-tide-bell-ring');
+    assert.ok(ring > 0.5 && ring > gains.get('sfx-tide-bell-clapper'));
+    assert.ok(ring > gains.get(initial === 'high' ? 'sfx-tide-fall' : 'sfx-tide-rise'));
+    const mix = new Float32Array(44100 * 2);
+    for (const [key, gain] of gains) {
+      const file = new URL(`../../art/audio/sfx/${key}.ogg`, import.meta.url);
+      if (!existsSync(file)) return;
+      const pcm = spawnSync('ffmpeg', ['-v', 'error', '-i', file.pathname, '-t', '2', '-ar', '44100', '-ac', '1', '-f', 'f32le', '-']);
+      if (pcm.error?.code === 'ENOENT') return;
+      assert.equal(pcm.status, 0);
+      for (let i = 0; i < pcm.stdout.length / 4; i++) mix[i] += pcm.stdout.readFloatLE(4 * i) * gain;
+    }
+    const peak = 20 * Math.log10(mix.reduce((m, s) => Math.max(m, Math.abs(s)), 0));
+    assert.ok(peak < -3, `${initial}: ${peak} dBFS`);
+  }
+});
+
+test('镜巷接力：后一面镜亮起不截断上一面的余响', () => {
+  const ctx = new FakeContext();
+  const audio = new AudioSystem(ctx);
+  const scene = Ambience.forScene({ audio, assets: { getAudio: () => ({ duration: 2.6 }) } }, 'ch2-s3');
+  scene.play('sfx-beam-connect', 0.32, 0.9);
+  ctx.advance(1);
+  scene.play('sfx-beam-connect', 0.32, 0.98);
+  assert.equal(ctx.sources.length, 2);
+  assert.ok(ctx.sources.every(s => s.stopped === null));
+  audio.stopSceneTails();
+  assert.ok(ctx.sources.every(s => s.stopped !== null));
+});
+
+test('拟音：四种材质非静音、不削波，水花为独立双声道，同素材复用', () => {
+  const ctx = new FakeContext();
+  ctx.createBuffer = (channels, n) => {
+    const data = Array.from({ length: channels }, () => new Float32Array(n));
+    return { data, getChannelData: i => data[i] };
+  };
+  const audio = new AudioSystem(ctx);
+  for (const kind of ['brass', 'timber', 'cable', 'oar']) {
+    playFoley(audio, kind, 0.5);
+    const buffer = ctx.sources.at(-1).buffer;
+    for (const samples of buffer.data) {
+      const peak = samples.reduce((p, v) => Math.max(p, Math.abs(v)), 0);
+      assert.ok(peak > 0.1 && peak < 1, kind);
+    }
+    if (kind === 'oar') assert.notDeepEqual(buffer.data[0], buffer.data[1]);
+    playFoley(audio, kind, 0.5);
+    assert.equal(ctx.sources.at(-1).buffer, buffer);
+  }
 });
 
 test('淡入 / 淡出时长可配；fadeIn 0 立即满音量', () => {
@@ -679,7 +800,8 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   ev.on('sfx:loop', (e) => log.push(['loop', e.id, e.fadeIn]));
   ev.on('sfx:loopStop', (e) => log.push(['stop', e.id, e.fadeOut]));
   ev.on('sfx:play', (e) => log.push(['play', e.id]));
-  const a = new Ambience(ev, AMBIENCE.s2, () => 0);
+  let cinematic = false;
+  const a = new Ambience(ev, AMBIENCE.s2, { rng: () => 0, cinematic: () => cinematic });
   const out = { indoor: false, pos: { x: 8, y: 0, z: 5 } };
   a.update(0.1, out);
   assert.deepEqual(log.splice(0), [['loop', 'amb-rain-light', undefined], ['loop', 'amb-eaves-drip', undefined], ['loop', 'amb-waves-far', undefined], ['loop', 'amb-wind-soft', undefined]]);
@@ -696,7 +818,16 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   log.length = 0;
   a.update(0.5, out);
   assert.ok(log.some((e) => e[0] === 'play' && e[1] === 'amb-foghorn-far'));
-  const b = new Ambience(ev, AMBIENCE.s3, () => 0.5);
+  const rain = a.playing.get('amb-rain-light');
+  cinematic = true;
+  log.length = 0;
+  a.update(91, out);
+  assert.ok(a.playing.get('amb-rain-light') < rain);
+  assert.equal(log.length, 0, '演出期间不触发随机雾号，也不重启循环');
+  cinematic = false;
+  a.update(0.1, out);
+  assert.equal(a.playing.get('amb-rain-light'), rain);
+  const b = new Ambience(ev, AMBIENCE.s3, { rng: () => 0.5 });
   log.length = 0;
   b.update(0.1, { indoor: true, pos: { x: 0, y: -100, z: 0 } });
   assert.ok(log.some((e) => e[1] === 'amb-water-in-tower'), 'S3 塔底积水');
@@ -705,7 +836,7 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   const keys = new Set(manifest.filter((e) => e.type === 'audio').map((e) => e.key));
   const ids = new Set();
   for (const spec of Object.values(AMBIENCE)) {
-    for (const c of [{ indoor: false, pos: { x: 0, y: 0, z: 0 } }, { indoor: true, pos: { x: 0.95, y: 3.05, z: 1 } }, { indoor: true, pos: { x: 0, y: -100, z: 0 } }]) for (const id of spec.loops(c)) ids.add(id);
+    for (const c of [{ indoor: false, pos: { x: 0, y: 0, z: 0 } }, { indoor: true, pos: { x: 0.95, y: 3.05, z: 1 } }, { indoor: true, pos: { x: 0, y: -100, z: 0 } }]) for (const id of Object.keys(spec.mix(c))) ids.add(id);
     for (const o of spec.oneShots) ids.add(o.id);
   }
   for (const id of ids) assert.ok(keys.has(id) || SFX_ALIASES[id]?.every((k) => keys.has(k)), id);
@@ -718,7 +849,7 @@ test('032 环境音：进场按区域起循环（默认淡入），进出室内 
   }
 });
 
-test('032 UI 音：按钮点击委托（确认 / 返回·取消 / 翻页箭头与日志条目不响）、Esc 返回、日志打开、阅读器展纸、翻页 a–c；直接 playBuffer 带增益、没文件不响、解绑移除监听；Reader.flip 发 reader:page', () => {
+test('032 UI 音：按钮点击委托、Esc 返回、日志打开、展纸、翻页；确认和返回为背景混音留出峰值余量；解绑移除监听；Reader.flip 发 reader:page', () => {
   const btn = (act, cls = '') => ({ dataset: act ? { act } : {}, classList: { contains: (c) => cls === c }, disabled: false, closest() { return this; } });
   assert.equal(uiClickSfx(btn('new')), 'sfx-ui-confirm');
   assert.equal(uiClickSfx(btn('back')), 'sfx-ui-back');
@@ -747,8 +878,22 @@ test('032 UI 音：按钮点击委托（确认 / 返回·取消 / 翻页箭头�
   const played = ctx.sources.map((x) => x.buffer?.k);
   assert.deepEqual(played.slice(0, 5), ['sfx-ui-confirm', 'sfx-ui-back', 'sfx-ui-back', 'sfx-ui-journal', 'sfx-paper-open']);
   assert.ok(played.slice(5).every((k) => /^sfx-paper-flip-[ab]$/.test(k)) && played[5] !== played[6], '翻页随机不连续重复');
-  const g = ctx.sources[0].out[0].gain;
-  assert.ok(Math.abs(g.value - sfxGain('sfx-ui-confirm')) < 1e-6, `带 manifest 增益 ${g.value}`);
+  const gains = ctx.sources.map(s => s.out[0].gain.value);
+  assert.equal(gains[1], gains[2], '返回按钮和 Esc 增益一致');
+  assert.equal(gains[3], sfxGain('sfx-ui-journal'));
+  assert.equal(gains[4], 0.64 * sfxGain('sfx-paper-open'));
+  for (const i of [0, 1]) {
+    const key = played[i];
+    assert.ok(gains[i] > 0.5 && gains[i] < 0.75, key);
+    const file = new URL(`../../art/audio/sfx/${key}.ogg`, import.meta.url);
+    if (!existsSync(file)) continue;
+    const pcm = spawnSync('ffmpeg', ['-v', 'error', '-i', file.pathname, '-ar', '192000', '-ac', '1', '-f', 'f32le', '-']);
+    if (pcm.error?.code === 'ENOENT') continue;
+    assert.equal(pcm.status, 0);
+    let peak = 0;
+    for (let j = 0; j < pcm.stdout.length; j += 4) peak = Math.max(peak, Math.abs(pcm.stdout.readFloatLE(j)));
+    assert.ok(20 * Math.log10(peak * gains[i]) < -4, `${key} 峰值余量应超过 4 dB`);
+  }
   off();
   assert.equal(listeners.length, 0);
   ev.emit('ui:back');

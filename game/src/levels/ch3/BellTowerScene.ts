@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
+import { Ambience, type AmbienceCtx } from '@/levels/ambience';
 import { t } from '@/content/text';
 import { ATMOSPHERE_PRESETS } from '@/config/atmosphere';
 import { gameplay } from '@/config/gameplay';
@@ -41,11 +42,6 @@ const CAMERAS: Record<Mechanism, readonly [eye: Point, target: Point]> = {
   northMirror: [[-3.8, 25.4, -96.8], [0.0, 26.8, -92.0]],
 };
 
-const AMBIENT = [
-  ['amb-wind-soft', 0.3],
-  ['amb-waves-crash', 0.22],
-] as const;
-
 const ENTRY_HINT_SECONDS = 5;
 
 const HINTS: Record<BellTowerPuzzles['hintStep'], string> = {
@@ -75,6 +71,7 @@ export class BellTowerScene extends BaseScene {
   private rig!: PlayerRig;
   private readonly sky = new SkyDome(220);
   private readonly shot;
+  private soundscape?: Ambience;
   private readonly cam = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 
   private art!: BellTowerArt;
@@ -117,6 +114,10 @@ export class BellTowerScene extends BaseScene {
     this.follow.lowerPivotInTightSpace = true;
     this.follow.targetFramingWeight = (point) => chamber.containsPoint(point) ? 1 : 0;
     this.cleanups.push(() => this.follow.dispose());
+  }
+
+  private get listener(): AmbienceCtx {
+    return { indoor: true, pos: this.rig.body.position, water: this.puzzles.wellWaterLevel };
   }
 
   override async enter(): Promise<void> {
@@ -162,16 +163,18 @@ export class BellTowerScene extends BaseScene {
       this.game.ui.hud.toast(t('ch1.common.tide_return'));
     };
 
+    if (!this.shot) this.soundscape = Ambience.forScene(this.game, 'ch3-s3');
+    const AMBIENT = this.soundscape?.initialMix(this.listener) ?? [];
     if (!this.shot) {
       switchMusic(this.game.audio, (k) => this.game.assets.getAudio(k), null);
       for (const [key, volume] of AMBIENT) {
-        const buffer = this.game.assets.getAudio(key);
-        if (buffer) this.game.audio.startLoop(key, { buffer, volume });
+        this.soundscape?.startLoop(key, volume);
       }
     }
 
     this.ending = new Ch3Ending({
       game: this.game,
+      soundscape: this.soundscape,
       scene: this.scene,
       cameraFollow: this.follow,
       alive: () => this.alive,
@@ -193,8 +196,7 @@ export class BellTowerScene extends BaseScene {
   }
 
   private playSfx(key: string, volume = 0.7): void {
-    const buf = this.game.assets.getAudio(key);
-    if (buf) this.game.audio.playBuffer(buf, volume);
+    this.soundscape?.play(key, volume);
   }
 
   private showHint(atEntry = false): void {
@@ -429,6 +431,12 @@ export class BellTowerScene extends BaseScene {
       if (this.entryHintRemaining <= 0) this.clearEntryHint();
     }
     const events = this.puzzles.fixedUpdate(dt);
+    const p = this.puzzles;
+    this.soundscape?.update(dt, { ...this.listener, cinematic: this.ending.active }, {
+      'sfx-beam-hum-loop': p.baseBeamActive && !p.ignitionReady && !p.lampLit ? 0.31 : 0,
+      'sfx-ignite-ready-loop': p.ignitionReady && !p.lampLit ? 0.53 : 0,
+      'sfx-lens-rotate-loop': this.ending.lensRotating ? 0.28 : 0,
+    });
     if (events.counterweightJustFreed) {
       this.playSfx('sfx-beam-connect', 0.55);
       this.game.ui.hud.toast(
@@ -478,7 +486,7 @@ export class BellTowerScene extends BaseScene {
     this.exitMechanism();
     this.cutaway?.reset();
     this.nearFade?.set(1);
-    if (!this.shot) for (const [key] of AMBIENT) this.game.audio.stopLoop(key);
+    this.soundscape?.stop(0.35);
     this.clearEntryHint();
     this.game.ui.hud.setPrompt(null);
     this.game.ui.hud.hide();

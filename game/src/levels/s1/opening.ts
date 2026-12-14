@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
+import { playFoley } from '@/systems/audio/foley';
 import type { PlayerRig } from '@/entities/createPlayer';
 import { findArtNode, oarHandleDir, oarlock, rowerSeat, rowingAngles, tieBoatStand, XI_BOAT_NODES, type XiRowingAlign } from '@/entities/xi/boatAlign';
 import { XI_CLIP_SPECS, xiClipDuration, xiEventSec } from '@/entities/xi/clips';
@@ -161,21 +162,24 @@ export class S1Opening {
         resuming = false;
       }),
     ];
-    const horn = (): void => game.events.emit('sfx:play', { id: 'amb-foghorn-far', optional: true });
-    const splash = (): void => {
-      const water = game.assets.getAudio('sfx-splash-cold');
-      if (water) game.audio.playBuffer(water, 0.28, 1.45);
-    };
+    const horn = (): void => game.events.emit('sfx:play', { id: 'amb-foghorn-far', optional: true, pan: -0.23 });
+    const splash = (): void => playFoley(game.audio, 'oar', this.clock.t < T.close ? 0.42 : 0.74);
     this.player = new CutscenePlayer({
       id: 'ch1-opening', duration: T.end, clock: this.clock,
       cues: [
         { id: 'foghorn', at: 0, run: horn },
         { id: 'foghorn-close', at: T.close, run: horn },
         ...openingOarSplashTimes().map((at, i) => ({ id: `oar-splash-${i}`, at, run: splash })),
+        { id: 'oar-stowed', at: T.stow, run: () => playFoley(game.audio, 'timber', 0.36, 1.21) },
+        { id: 'mooring', at: TIED, run: () => game.events.emit('sfx:play', { id: 'amb-pier-creak', volume: 0.77, pan: 0.23 }) },
+        { id: 'grab', at: GRAB, run: () => playFoley(game.audio, 'brass', 0.35) },
         { id: 'benchmark', at: T.benchmark, run: () => { game.benchmark.start(); } },
       ],
       onUpdate: (time) => this.sample(time),
-      onFinish: () => this.finish(),
+      onFinish: (how) => {
+        if (how === 'skip') game.events.emit('cutscene:skip', { id: 'ch1-opening' });
+        this.finish();
+      },
     });
     this.sample(0);
   }

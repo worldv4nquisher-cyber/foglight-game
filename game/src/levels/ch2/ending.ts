@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '@/core/Game';
+import type { Ambience } from '@/levels/ambience';
 import type { CameraFollowSystem } from '@/systems/CameraFollowSystem';
 import { CameraTrack, makePose } from '@/systems/camera/CameraTrack';
 import { CutsceneClock } from '@/systems/cutscene/CutsceneClock';
@@ -25,6 +26,7 @@ const DISTANT_TOWER = new THREE.Vector3(16, 0, 148);
 
 export interface Ch2EndingHost {
   game: Game;
+  soundscape?: Ambience;
   scene: THREE.Scene;
   cameraFollow: CameraFollowSystem;
   alive(): boolean;
@@ -95,6 +97,10 @@ export class Ch2Ending {
     return this.player.t;
   }
 
+  get lensRotating(): boolean {
+    return this.active && !this.endedBy && this.t < CH2_ENDING_T.towerOut;
+  }
+
   get shot(): string | null {
     return this.player.t >= CH2_ENDING_T.towerOut ? (shotAt(this.shots, this.player.t)?.name ?? null) : null;
   }
@@ -161,6 +167,7 @@ export class Ch2Ending {
 
   private onCue(id: (typeof CH2_ENDING_CUE_LIST)[number][0]): void {
     if (id === 'tower_out') {
+      this.h.soundscape?.play('sfx-beam-connect', 0.38, 0.75);
       const { cameraFollow } = this.h;
       this.applyCamera(CH2_ENDING_T.towerOut);
       void cameraFollow.playCutscene(
@@ -197,11 +204,17 @@ export class Ch2Ending {
     for (let i = 0; i < this.mirrorNodes.length; i++) {
       const node = this.mirrorNodes[i]!;
       const local = THREE.MathUtils.clamp(relay * totalSegs - i, 0, 1);
+      if (!node.mesh.visible && local > 0.01 && local < 1) {
+        this.h.soundscape?.play('sfx-beam-connect', 0.32, 0.9 + 0.08 * i, 0.36 - 0.22 * i);
+      }
       node.mesh.visible = local > 0.01;
       node.mesh.material.opacity = 0.9 * local;
       node.light.intensity = 14 * local;
     }
     const rec = THREE.MathUtils.clamp(relay * totalSegs - (totalSegs - 1), 0, 1);
+    if (!this.receiverNode.mesh.visible && rec > 0.01 && rec < 1) {
+      this.h.soundscape?.play('amb-foghorn-far', 0.68, 0.92, -0.27);
+    }
     this.receiverNode.mesh.visible = rec > 0.01;
     this.receiverNode.mesh.material.opacity = 0.95 * rec;
     this.receiverNode.light.intensity = 22 * rec;
