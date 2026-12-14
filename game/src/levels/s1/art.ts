@@ -9,6 +9,8 @@ import { applyMaterialHints } from '@/render/materialHints';
 import { withTideLevel, WET_LINE_GLSL } from '@/render/tideUniforms';
 import { S1, S3_WORLD_FRAME, v3 } from './layout';
 import { S1_ROCKS, type RockInstance } from './rocks';
+import { buildHarbourDetails } from './harbourDetails';
+import { buildDistantBeacon } from '../s3/beaconDetails';
 
 /** 远景塔（S3 塔座实例）每档固定的 LOD 级（s1-layout.json socketInstances.lodByTier） */
 const TOWER_LOD_BY_TIER = { ultra: 1, high: 2, standard: 2, low: 2 } as const;
@@ -132,6 +134,7 @@ export function buildS1Art(assets: AssetLoader): S1Art {
 
   let loaded = false;
   for (const [key, n] of Object.entries(S1.artNodes)) if (place(key, n.translation, n.rotationY)) loaded = true;
+  buildHarbourDetails(root);
   const tidalFlat = root.getObjectByName('env-tidal-flat-s1');
 
   // 小船（y 随水位）/ 沉船
@@ -207,6 +210,7 @@ export function buildS1Art(assets: AssetLoader): S1Art {
       if (socket) (socket as THREE.Object3D).getWorldPosition(p);
       tower.position.copy(p);
       tower.rotation.y = S3_WORLD_FRAME.rotationY;
+      buildDistantBeacon(tower, 'beach');
       // 第一章点灯前远景灯塔全部熄灭（v0.1-013 制作人裁定）：灯罩 / 灯室自发光清零
       tower.traverse((o) => {
         const m = (o as THREE.Mesh).material;

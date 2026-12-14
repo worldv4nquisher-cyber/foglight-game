@@ -19,6 +19,11 @@ import { s2DressingSpecs } from '@/levels/s2/dressing';
 import { s3DressingSpecs } from '@/levels/s3/dressing';
 import { S1 } from '@/levels/s1/layout';
 import { S2 } from '@/levels/s2/layout';
+import { S3, alongDoor } from '@/levels/s3/layout';
+import { S3_ART_NODES } from '@/levels/s3/art';
+import { buildHarbourDetails } from '@/levels/s1/harbourDetails';
+import { buildKeeperDetails } from '@/levels/s2/keeperDetails';
+import { buildBeaconDetails } from '@/levels/s3/beaconDetails';
 import { Seabird, SEABIRD_CLIP, SEABIRD_KEY } from '@/world/Seabird';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -325,6 +330,47 @@ await test('海鸟：间歇出现（每 period 秒飞 arc 弧度），扇翅 / �
   assert.ok(maxTanErr < 0.01, '朝向没跟切向 ' + maxTanErr);
   b.dispose();
   return `出现 ${(frac * 100).toFixed(0)}% 时间，交替 ${flapFlips} 次`;
+});
+
+await test('归岸场景细节：缺资源回退、合批、通道及光路净空', () => {
+  function details(nodes, build) {
+    const root = new THREE.Group();
+    build(root);
+    assert.equal(root.children.length, 0, '缺少美术资源时不应悬空放置细节');
+    for (const name of Object.keys(nodes)) root.add(Object.assign(new THREE.Group(), { name }));
+    build(root);
+    const meshes = root.children.filter((o) => o.isMesh);
+    assert.ok(meshes.length > 0 && meshes.length <= 4, build.name);
+    for (const { geometry, name } of meshes) {
+      for (const attr of ['position', 'normal', 'color']) {
+        assert.ok(geometry.getAttribute(attr).array.every(Number.isFinite), name + ' ' + attr);
+      }
+    }
+    return meshes;
+  }
+  function clear(meshes, path) {
+    for (let i = 1; i < path.length; i++) {
+      const start = new THREE.Vector3(...path[i - 1]);
+      const delta = new THREE.Vector3(...path[i]).sub(start);
+      const length = delta.length();
+      const hits = new THREE.Raycaster(start, delta.normalize(), 0, length).intersectObjects(meshes);
+      assert.equal(hits.length, 0, hits[0]?.object.name + ' 挡住 ' + path[i]);
+    }
+  }
+  const harbour = details(S1.artNodes, buildHarbourDetails);
+  clear(harbour, [S1.linkNear, S1.linkFar]);
+  for (const route of [S1.ridge, S1.reefPath]) {
+    clear(harbour, route.map(([x, y, z]) => [x, y + 0.1, z]));
+  }
+  const house = details(S2.artNodes, buildKeeperDetails);
+  clear(house, [[0, 0.16, -13.35], [-0.35, 0.16, -10.2], [-1.5, 0.16, -7.2], [-3, 0.16, -4.6], [-4.1, 0.16, -2]]);
+  clear(house, [S2.viewpoint.eye, S2.viewpoint.lookAt]);
+  clear(house, [S2.lamps.east.map((v, i) => i === 1 ? S2.beamY : v), S2.mirrors.a, S2.mirrors.b, S2.lightLock]);
+  const [x, floor, z] = S2.points.cellarShelfInteract;
+  for (const item of [S2.points.cellarKey, S2.points.cellarSketch]) clear(house, [[x, floor + 1.35, z], item]);
+  const beacon = details(S3_ART_NODES, buildBeaconDetails);
+  clear(beacon, S3.lightPath);
+  clear(beacon, S3.bridge.s.map((s) => alongDoor(s, 0, S3.bridge.deck + 1)));
 });
 
 let fail = 0;
