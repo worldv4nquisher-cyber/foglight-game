@@ -335,7 +335,7 @@
 | `ui.menu.new_game` | UI | 系统 | 新游戏 | 主菜单 | 常驻（界面打开期间） |  |
 | `ui.menu.settings` | UI | 系统 | 设置 | 主菜单 | 常驻（界面打开期间） |  |
 | `ui.menu.credits` | UI | 系统 | 制作名单 | 主菜单 | 常驻（界面打开期间） |  |
-| `ui.menu.version` | UI | 系统 | v0.1 | 主菜单右下角（构建时替换为实际版本号） | 常驻（界面打开期间） |  |
+| `ui.menu.version` | UI | 系统 | 完整版 | 主菜单右下角 | 常驻（界面打开期间） |  |
 | `ui.menu.overwrite_title` | UI | 系统 | 开始新的旅程？ | 有存档时点新游戏弹窗标题 | 常驻（界面打开期间） |  |
 | `ui.menu.overwrite_body` | UI | 系统 | 现有进度会被覆盖。 | 覆盖确认弹窗正文 | 常驻（界面打开期间） |  |
 | `ui.common.confirm` | UI | 系统 | 确定 | 所有确认弹窗 | 常驻（界面打开期间） |  |
@@ -389,7 +389,7 @@
 | `ui.end.chapter` | UI | 系统 | 第一章 · 归岸 | 章节结束页标题 | 常驻（界面打开期间） |  |
 | `ui.end.playtime` | UI | 系统 | 本章用时　{time} | 章节结束页（{time} 格式 m 分 s 秒，如「27 分 05 秒」） | 常驻（界面打开期间） |  |
 | `ui.end.hints` | UI | 系统 | 使用提示　{count} 次 | 章节结束页（只陈述不评分） | 常驻（界面打开期间） |  |
-| `ui.end.tbc` | UI | 系统 | 未完待续 | 章节结束页 | 常驻（界面打开期间） |  |
+| `ui.end.game_complete` | UI | 系统 | 全三章完 | 第三章结束页 | 常驻（界面打开期间） |  |
 | `ui.end.to_menu` | UI | 系统 | 回到主菜单 | 章节结束页按钮 | 常驻（界面打开期间） |  |
 | `ui.end.restart` | UI | 系统 | 重新开始 | 章节完成后主菜单「继续」进入结束页时显示（GDD §11） | 常驻（界面打开期间） |  |
 | `ui.end.illustration` | UI | 系统 | 点亮的灯塔 | 章节结束页插画占位的说明文字（正式插画 030 交付后去掉） | 常驻（界面打开期间） | 程序 v0.1-008 补充，策划已确认（2026-10-29） |
@@ -398,7 +398,7 @@
 | `ui.save.saved` | UI | 系统 | 已保存 | 自动存档完成时右下角小字（与小灯图标一起） | 2.5s |  |
 | `ui.save.corrupt` | UI | 系统 | 存档无法读取，只能开始新游戏。 | 主菜单，存档版本不匹配或解析失败（GDD §11） | 常驻（界面打开期间） |  |
 | `ui.save.unavailable` | UI | 系统 | 这个浏览器无法保存进度，关闭页面后进度会丢失。 | 主菜单，localStorage 不可写（隐私模式） | 常驻（界面打开期间） |  |
-| `ui.credits.body` | UI | 系统 | 雾灯　第一章 · 归岸<br><br>制作人　{producer}<br>策划　{designer}<br>美术　{artist}<br>程序　{programmer}<br>音效与配乐　{audio}<br><br>字体　思源宋体　思源黑体（SIL OFL 1.1）<br>素材来源见 art/CREDITS.md 与 audio/CREDITS.md<br><br>谢谢你来过这座岛。 | 制作名单滚动文本；{} 由制作人填署名 | 常驻（界面打开期间） |  |
+| `ui.credits.body` | UI | 系统 | 雾灯<br>归岸 · 裂湾村 · 沉钟屿<br><br>制作人　{producer}<br>策划　{designer}<br>美术　{artist}<br>程序　{programmer}<br>音效与配乐　{audio}<br><br>字体　思源宋体　思源黑体（SIL OFL 1.1）<br>素材来源见 art/CREDITS.md 与 audio/CREDITS.md<br><br>谢谢你点亮群岛的三座灯塔。 | 制作名单滚动文本；{} 由制作人填署名 | 常驻（界面打开期间） |  |
 | `ui.hud.controls` | UI | 系统 | W A S D 移动　Shift 小跑　点击画面 锁定视角　E 互动　右键 观察　滚轮 远近　Esc 暂停 | S1–S3 左下角操作提示；「　」分段，每段最后一个词是说明，前面的词各显示成一个按键框 | 常驻（游戏中） | 程序 BUG-005 补充，策划已确认（2026-10-29）；键位已按 GDD §3、§4 核对 |
 | `ui.touch.interact` | UI | 系统 | 互动 | 触屏交互按钮（预留，v0.1 未使用：只做桌面浏览器，程序不显示触屏按钮） | 常驻（游戏中） | 程序 BUG-005 补充，策划已确认（2026-10-29）；与「E 互动」统一 |
 | `ui.fatal.title` | UI | 系统 | 无法启动游戏 | 启动失败页标题 | 常驻 | 程序 BUG-005 补充，策划已确认（2026-10-29） |

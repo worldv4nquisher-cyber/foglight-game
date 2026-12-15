@@ -471,7 +471,7 @@ export class Ch3Ending {
     }
   }
 
-  /** 北方外海浮冰与孤高冷白灯塔剪影（铺垫第四章） */
+  /** 北方外海浮冰与孤高冷白灯塔剪影 */
   private buildNorthIceHorizon(): void {
     this.northGroup.visible = false;
     const makeNorthMat = (color: number, baseOpacity: number, additive = false): THREE.MeshBasicMaterial => {

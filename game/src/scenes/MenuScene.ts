@@ -260,6 +260,6 @@ export class Ch3EndScene extends ChapterEndScene {
   }
 
   protected override onBack(): void {
-    this.game.ui.chapterEnd.closeCredits();
+    this.game.ui.credits.goBack();
   }
 }

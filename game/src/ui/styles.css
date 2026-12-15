@@ -1417,7 +1417,7 @@ body {
 
 .chapter-end-art {
   /* 030 R4：框宽 840 px（18:31 定），2x 图 1920×1080；进结尾时懒加载 --end-art，没到 / 失败时是渐变占位。
-     矮窗口也要放得下：标题 + 两行统计 + 未完待续 + 按钮 + 间距 + 上下留白约 300 px（字体度量偏大时更多），
+     矮窗口也要放得下：标题 + 两行统计 + 状态 + 按钮 + 间距 + 上下留白约 300 px（字体度量偏大时更多），
      图高 ≤ 100vh − 380px（1280×633 视口下 448 px 宽；1080p 仍 840） */
   width: min(840px, 70vw, calc((100vh - 380px) * 16 / 9));
   aspect-ratio: 16 / 9;
@@ -1441,7 +1441,7 @@ body {
   font-variant-numeric: lining-nums tabular-nums;
 }
 
-.chapter-end-tbc {
+.chapter-end-status {
   margin: 14px 0 10px;
   font-family: var(--ui-serif);
   letter-spacing: 0.4em;

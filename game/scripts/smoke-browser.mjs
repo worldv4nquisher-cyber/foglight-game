@@ -4897,6 +4897,72 @@ CHECKS.push({
     return '桥头入口与返回提示并存；塔内仍显示西侧潮汐闸提示';`,
 });
 
+CHECKS.push({
+  name: '三章完结：章节串联、制作名单、通关记录',
+  async run({ evaluate, cdp, sleep }) {
+    const until = async (expr) => {
+      const end = Date.now() + LOAD_MS;
+      while (Date.now() < end) {
+        if (await evaluate(expr)) return;
+        await sleep(100);
+      }
+      throw new Error('未进入预期状态：' + expr);
+    };
+    const scene = (name) => until(`__game.scenes.current?.name === '${name}' && !__game.flow.transitioning`);
+    const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const chapterEnd = '.chapter-end';
+    const menu = '.main-menu';
+    const credits = '.credits';
+    await evaluate("localStorage.removeItem('foglight.save.v1')");
+    await cdp.gotoMenu();
+    await click(menu + ' [data-act="new"]');
+    await scene('s1-ebb-shore');
+    await until("__game.ui.skip.id === 'establishing'");
+    await cdp.key('Space', ' ', 32, 1800);
+    await until("__game.input.context === 'explore'");
+    await evaluate('__game.flow.completeChapter()');
+    await scene('chapter-end');
+    await click(chapterEnd + ' [data-act="next-chapter"]');
+    await scene('ch2-harbour');
+    await evaluate('__game.flow.completeChapter2()');
+    await scene('ch2-end');
+    await click(chapterEnd + ' [data-act="next-chapter"]');
+    await scene('ch3-nave');
+    await evaluate("void __game.flow.goToLevel('ch3-s3')");
+    await scene('ch3-bell-tower');
+    await evaluate('window.__finaleEnding = __game.scenes.current.ending; __finaleEnding.start()');
+    await scene('ch3-end');
+    await until("window.__finaleEnding.endedBy === 'end'");
+    await until('__game.ui.fade.opacity === 0');
+    await until(`document.querySelector('${chapterEnd} .chapter-end-status').textContent === '全三章完'`);
+    await click(chapterEnd + ' [data-act="credits"]');
+    await until(`!document.querySelector('${credits}').hidden
+      && document.querySelector('${credits} .credits-roll').textContent.includes('归岸 · 裂湾村 · 沉钟屿')
+      && document.querySelector('${credits} [data-act="back"]').textContent === '回到主菜单'`);
+    await click(credits + ' [data-act="back"]');
+    await scene('menu');
+    await until(`document.querySelector('${credits}').hidden`);
+
+    await cdp.gotoMenu();
+    await scene('menu');
+    const completed = menu + ' [data-act="continue"]';
+    await until(`!document.querySelector('${completed}').hidden
+      && document.querySelector('${completed}').textContent === '查看通关记录'
+      && __game.save.lastSave?.chapterId === 'ch3' && __game.save.lastSave.chapterComplete`);
+    await click(completed);
+    await scene('ch3-end');
+    await click(chapterEnd + ' [data-act="credits"]');
+    await cdp.key('Escape', 'Escape', 27);
+    await scene('menu');
+    await click(menu + ' [data-act="credits"]');
+    await until(`!document.querySelector('${credits}').hidden
+      && document.querySelector('${credits} [data-act="back"]').textContent === '返回'`);
+    await click(credits + ' [data-act="back"]');
+    await until("__game.ui.mainMenu.view === 'home'");
+    return '归岸 → 裂湾村 → 沉钟屿 → 结尾演出 → 全三章完 → 制作名单 → 主菜单；刷新后可查看通关记录';
+  },
+});
+
 const extra = process.env.SMOKE_ONLY ? CHECKS.filter((c) => process.env.SMOKE_ONLY.split('|').some((k) => c.name.includes(k))) : CHECKS;
 
 // ---------------------------------------------------------------- 起服务 + 浏览器

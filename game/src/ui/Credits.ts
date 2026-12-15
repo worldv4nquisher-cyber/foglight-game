@@ -5,6 +5,7 @@ import { credits } from '@/config/gameConfig';
 export class Credits {
   readonly el: HTMLDivElement;
   onBack: (() => void) | null = null;
+  private readonly back: HTMLButtonElement;
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div');
@@ -19,27 +20,34 @@ export class Credits {
     `;
     parent.appendChild(this.el);
     this.el.querySelector('h2')!.textContent = t('ui.menu.credits');
-    const back = this.el.querySelector<HTMLButtonElement>('[data-act="back"]')!;
-    back.textContent = t('ui.common.back');
-    back.addEventListener('click', () => this.onBack?.());
+    this.back = this.el.querySelector<HTMLButtonElement>('[data-act="back"]')!;
+    this.back.addEventListener('click', () => this.goBack());
   }
 
   get isOpen(): boolean {
     return !this.el.hidden;
   }
 
-  show(chapter: 'ch1' | 'ch2' | 'ch3' = 'ch1'): void {
+  show(backLabel: 'ui.common.back' | 'ui.end.to_menu' = 'ui.common.back'): void {
     const roll = this.el.querySelector<HTMLDivElement>('.credits-roll')!;
-    const key = chapter === 'ch3' ? 'ui.credits.body.ch3' : chapter === 'ch2' ? 'ui.credits.body.ch2' : 'ui.credits.body';
-    roll.textContent = t(key, { ...credits });
+    roll.textContent = t('ui.credits.body', { ...credits });
+    this.back.textContent = t(backLabel);
+    this.el.hidden = false;
     // 重新开始滚动动画
     roll.classList.remove('rolling');
     void roll.offsetWidth;
     roll.classList.add('rolling');
-    this.el.hidden = false;
+  }
+
+  goBack(): void {
+    if (!this.isOpen) return;
+    const onBack = this.onBack;
+    this.onBack = null;
+    onBack?.();
   }
 
   hide(): void {
+    this.onBack = null;
     this.el.hidden = true;
   }
 
