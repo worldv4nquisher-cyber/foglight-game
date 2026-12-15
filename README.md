@@ -1,3 +1,5 @@
+<p align="center"><a href="README.md">中文</a> | <a href="README.en.md">English</a></p>
+
 <h1 align="center">雾灯 · Foglight</h1>
 
 <p align="center"><em>雾里看不见海岸，但灯亮起的地方，就有回家的路。</em></p>

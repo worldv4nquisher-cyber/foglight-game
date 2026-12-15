@@ -2,6 +2,8 @@
 
 `qa/tools/` 是原团队制作人兼测试在 v0.1 QA batch1–28 里用的脚本，原来放在仓库外的 `/workspace/qa-tools`。这里保留原样，方便复现历次 QA 报告（`docs/bugs/qa-v0.1-batch*.md`）里的步骤。它们**不是** `game/` 的正式测试，正式测试以 `game/package.json` 的 `npm run test` / `check` / `check:release` / `smoke` / `smoke:xb` 为准。
 
+[tools/](tools/) preserves the scripts used for v0.1 QA batches 1–28 so the steps in the [historical bug reports](../docs/bugs/) can be reproduced. For current automated tests, use the scripts in [game/package.json](../game/package.json).
+
 ## 内容
 
 | 文件 | 用途 |
