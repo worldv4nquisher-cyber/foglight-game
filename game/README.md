@@ -1,6 +1,8 @@
-# 雾灯 · 游戏工程
+# 雾灯 · 游戏工程 / Game development
 
 游戏代码在本目录。请先阅读仓库根目录的 [README.md](../README.md)。
+
+This directory contains the game code. See the [English README](../README.en.md) for an overview and run the development and build commands below from this directory. The [engineering guide](docs/engineering.md) explains the architecture and asset layout.
 
 开发与构建在本目录执行：
 
